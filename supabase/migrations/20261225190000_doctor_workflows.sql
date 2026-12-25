@@ -49,6 +49,7 @@ $$;
 REVOKE ALL ON FUNCTION public.current_staff_role() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.current_doctor_id() FROM PUBLIC;
 REVOKE ALL ON FUNCTION public.is_patient_assigned_to_current_doctor(uuid) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.current_staff_role(), public.current_doctor_id(), public.is_patient_assigned_to_current_doctor(uuid) FROM anon;
 GRANT EXECUTE ON FUNCTION public.current_staff_role() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.current_doctor_id() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.is_patient_assigned_to_current_doctor(uuid) TO authenticated;
@@ -186,6 +187,7 @@ ALTER TABLE public.treatments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.operations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.care_updates ENABLE ROW LEVEL SECURITY;
 
+REVOKE ALL ON public.shift_attendance, public.leave_requests FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.shift_attendance TO authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.leave_requests TO authenticated;
 
@@ -212,12 +214,6 @@ CREATE POLICY admins_manage_doctors
   ON public.doctors FOR ALL TO authenticated
   USING (public.current_staff_role() = 'admin')
   WITH CHECK (public.current_staff_role() = 'admin');
-
-DROP POLICY IF EXISTS clinical_staff_manage_doctors ON public.doctors;
-CREATE POLICY clinical_staff_manage_doctors
-  ON public.doctors FOR ALL TO authenticated
-  USING (public.current_staff_role() IN ('nurse','receptionist'))
-  WITH CHECK (public.current_staff_role() IN ('nurse','receptionist'));
 
 DROP POLICY IF EXISTS doctors_read_linked_record ON public.doctors;
 CREATE POLICY doctors_read_linked_record
@@ -275,12 +271,6 @@ CREATE POLICY admins_manage_patients
   ON public.patients FOR ALL TO authenticated
   USING (public.current_staff_role() = 'admin')
   WITH CHECK (public.current_staff_role() = 'admin');
-
-DROP POLICY IF EXISTS clinical_staff_manage_patients ON public.patients;
-CREATE POLICY clinical_staff_manage_patients
-  ON public.patients FOR ALL TO authenticated
-  USING (public.current_staff_role() IN ('nurse','receptionist'))
-  WITH CHECK (public.current_staff_role() IN ('nurse','receptionist'));
 
 DROP POLICY IF EXISTS doctors_read_assigned_patients ON public.patients;
 CREATE POLICY doctors_read_assigned_patients
@@ -360,12 +350,6 @@ CREATE POLICY admins_manage_appointments
   ON public.appointments FOR ALL TO authenticated
   USING (public.current_staff_role() = 'admin')
   WITH CHECK (public.current_staff_role() = 'admin');
-
-DROP POLICY IF EXISTS clinical_staff_manage_appointments ON public.appointments;
-CREATE POLICY clinical_staff_manage_appointments
-  ON public.appointments FOR ALL TO authenticated
-  USING (public.current_staff_role() IN ('nurse','receptionist'))
-  WITH CHECK (public.current_staff_role() IN ('nurse','receptionist'));
 
 DROP POLICY IF EXISTS doctors_read_own_appointments ON public.appointments;
 CREATE POLICY doctors_read_own_appointments
@@ -455,11 +439,6 @@ BEGIN
     EXECUTE format('DROP POLICY IF EXISTS admins_manage_%s ON public.%I', table_name, table_name);
     EXECUTE format(
       'CREATE POLICY admins_manage_%s ON public.%I FOR ALL TO authenticated USING (public.current_staff_role() = ''admin'') WITH CHECK (public.current_staff_role() = ''admin'')',
-      table_name, table_name
-    );
-    EXECUTE format('DROP POLICY IF EXISTS clinical_staff_manage_%s ON public.%I', table_name, table_name);
-    EXECUTE format(
-      'CREATE POLICY clinical_staff_manage_%s ON public.%I FOR ALL TO authenticated USING (public.current_staff_role() IN (''nurse'',''receptionist'')) WITH CHECK (public.current_staff_role() IN (''nurse'',''receptionist''))',
       table_name, table_name
     );
     EXECUTE format('DROP POLICY IF EXISTS doctors_read_assigned_%s ON public.%I', table_name, table_name);
