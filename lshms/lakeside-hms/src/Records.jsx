@@ -1,0 +1,72 @@
+import React, {useEffect, useState} from 'react'
+import {db, when, nice} from './supabase'
+
+// field: [column, label, type or list of options]
+const patient = ['patient_id','Patient','patients'], doctor = ['doctor_id','Doctor','doctors']
+const status = (...o) => ['status','Status',o]
+export const pages = {
+  Patients:{table:'patients',fields:[['full_name','Name','text'],['date_of_birth','Born','date'],['gender','Gender',['female','male','other']],['phone','Phone','text'],['condition','Condition',['stable','observation','critical']],['assigned_doctor_id','Doctor','doctors']]},
+  Doctors:{table:'doctors',fields:[['full_name','Name','text'],['specialty','Specialty','text'],['is_active','Active',['true','false']]]},
+  Appointments:{table:'appointments',fields:[patient,doctor,['reason','Reason','text'],['scheduled_at','Time','datetime-local'],status('waiting','confirmed','checked','cancelled')]},
+  Treatments:{table:'treatments',fields:[patient,doctor,['treatment','Treatment','text'],['treatment_at','Time','datetime-local'],status('scheduled','in_progress','pending','completed')]},
+  Operations:{table:'operations',fields:[patient,['surgeon_id','Surgeon','doctors'],['procedure','Procedure','text'],['scheduled_at','Time','datetime-local'],status('scheduled','in_preparation','in_progress','completed','cancelled')]},
+  Care:{table:'care_updates',fields:[['type','Type',['lab_result','medication_review','bed_transfer','discharge']],['details','Details','text'],patient,['is_done','Done',['false','true']]]},
+  Staff:{table:'profiles',noAdd:true,fields:[['full_name','Name','readonly'],['role','Role',['pending','admin','doctor','nurse','receptionist']]]}
+}
+const editable = ['status','condition','is_done','is_active','role']
+
+export default function Records({name}) {
+  const {table,fields,noAdd} = pages[name]
+  const [rows,setRows] = useState(null)
+  const [refs,setRefs] = useState({})
+  const [form,setForm] = useState({})
+  const [q,setQ] = useState('')
+  const [error,setError] = useState('')
+  async function load() {
+    const {data,error} = await db.from(table).select()
+    if (error) setError(error.message); else setRows(data)
+  }
+  useEffect(()=>{
+    load()
+    for (const t of ['patients','doctors']) db.from(t).select('id,full_name').order('full_name').then(({data})=>setRefs(r=>({...r,[t]:data||[]})))
+  },[])
+  const show = (row,[k,,type]) => typeof type==='string' && refs[type] ? refs[type].find(x=>x.id===row[k])?.full_name
+    : type==='datetime-local' ? when(row[k]) : nice(row[k])
+  async function add(e) {
+    e.preventDefault(); setError('')
+    const v = Object.fromEntries(Object.entries(form).filter(([,x])=>x!==''))
+    for (const [k,,t] of fields) {
+      if (Array.isArray(t) && !v[k]) v[k]=t[0]
+      if (t==='datetime-local' && v[k]) v[k]=new Date(v[k]).toISOString()
+    }
+    const {error} = await db.from(table).insert(v)
+    if (error) return setError(error.message)
+    setForm({}); e.target.reset(); load()
+  }
+  async function change(id,k,value) {
+    setError('')
+    const {data,error} = await db.from(table).update({[k]:value}).eq('id',id).select()
+    if (error || !data.length) setError(error?.message || 'Your role cannot change this record.')
+    load()
+  }
+  const input = ([k,label,type]) => {
+    const props = {key:k,'aria-label':label,required:!['date_of_birth','gender','phone','assigned_doctor_id'].includes(k) && !(table==='care_updates'&&k==='patient_id'),onChange:e=>setForm(f=>({...f,[k]:e.target.value}))}
+    if (Array.isArray(type)) return <select {...props} required={false}>{type.map(o=><option key={o} value={o}>{label}: {nice(o)}</option>)}</select>
+    if (type==='patients'||type==='doctors') return <select {...props}><option value="">{label}…</option>{refs[type]?.map(o=><option key={o.id} value={o.id}>{o.full_name}</option>)}</select>
+    return <label key={k}>{label}<input {...props} key={undefined} type={type}/></label>
+  }
+  const list = rows?.filter(r=>fields.map(f=>show(r,f)).join(' ').toLowerCase().includes(q.toLowerCase()))
+  return <>
+    <h1>{name}</h1>
+    {!noAdd && <form className="card add" onSubmit={add}>{fields.map(input)}<button>Add record</button></form>}
+    {error && <p role="alert">{error}</p>}
+    <section className="card scroll">
+      <input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
+      <table><thead><tr>{fields.map(f=><th key={f[0]}>{f[1]}</th>)}</tr></thead>
+      <tbody>{list?.map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]}>{editable.includes(f[0])
+        ? <select className="pill" value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
+        : show(r,f)}</td>)}</tr>)}</tbody></table>
+      {!list ? <p>Loading…</p> : !list.length && <p>No records found.</p>}
+    </section>
+  </>
+}
