@@ -15,13 +15,18 @@ export const pages = {
 }
 const editable = ['status','condition','is_done','is_active','role']
 
-export default function Records({name}) {
+export default function Records({name,me}) {
   const {table,fields,noAdd} = pages[name]
   const [rows,setRows] = useState(null)
   const [refs,setRefs] = useState({})
   const [form,setForm] = useState({})
   const [q,setQ] = useState('')
   const [error,setError] = useState('')
+  const [doctorId,setDoctorId] = useState('')
+  const [identityError,setIdentityError] = useState('')
+  const isDoctor=me?.role==='doctor'
+  const canAdd=!noAdd&&(!isDoctor||table==='patients'||table==='appointments')
+  const addFields=fields.filter(([key])=>!isDoctor||!['assigned_doctor_id','doctor_id'].includes(key))
   async function load() {
     const {data,error} = await db.from(table).select()
     if (error) setError(error.message); else setRows(data)
@@ -29,16 +34,24 @@ export default function Records({name}) {
   useEffect(()=>{
     load()
     for (const t of ['patients','doctors']) db.from(t).select('id,full_name').order('full_name').then(({data})=>setRefs(r=>({...r,[t]:data||[]})))
-  },[])
+    if (me?.role==='doctor') db.from('doctors').select('id').eq('profile_id',me.id).maybeSingle().then(({data,error})=>{
+      if (error) setIdentityError(error.message)
+      else if (!data) setIdentityError('Your login is not linked to a clinician record. Ask an administrator to link it.')
+      else setDoctorId(data.id)
+    })
+  },[me?.id])
   const show = (row,[k,,type]) => typeof type==='string' && refs[type] ? refs[type].find(x=>x.id===row[k])?.full_name
     : type==='datetime-local' ? when(row[k]) : nice(row[k])
   async function add(e) {
     e.preventDefault(); setError('')
+    if (isDoctor&&!doctorId) return setError(identityError||'Your clinician account is still loading.')
     const v = Object.fromEntries(Object.entries(form).filter(([,x])=>x!==''))
     for (const [k,,t] of fields) {
       if (Array.isArray(t) && !v[k]) v[k]=t[0]
       if (t==='datetime-local' && v[k]) v[k]=new Date(v[k]).toISOString()
     }
+    if (isDoctor&&table==='patients') v.assigned_doctor_id=doctorId
+    if (isDoctor&&table==='appointments') v.doctor_id=doctorId
     const {error} = await db.from(table).insert(v)
     if (error) return setError(error.message)
     setForm({}); e.target.reset(); load()
@@ -58,7 +71,8 @@ export default function Records({name}) {
   const list = rows?.filter(r=>fields.map(f=>show(r,f)).join(' ').toLowerCase().includes(q.toLowerCase()))
   return <>
     <h1>{name}</h1>
-    {!noAdd && <form className="card add" onSubmit={add}>{fields.map(input)}<button>Add record</button></form>}
+    {canAdd && <form className="card add" onSubmit={add}>{addFields.map(input)}<button disabled={isDoctor&&!doctorId}>Add record</button></form>}
+    {identityError&&isDoctor&&canAdd&&<p role="alert">{identityError}</p>}
     {error && <p role="alert">{error}</p>}
     <section className="card scroll">
       <input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
