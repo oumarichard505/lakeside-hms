@@ -79,7 +79,7 @@ export default function Records({name,me,title=true,rowAction,onChanged}) {
       <input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
       <table><thead><tr>{fields.map(f=><th key={f[0]}>{f[1]}</th>)}{rowAction&&<th>Account</th>}</tr></thead>
       <tbody>{list?.map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]} data-label={f[1]}>{editable.includes(f[0])
-        ? <select className="pill" value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
+        ? <select className={'pill'+(f[0]==='is_active'&&String(r.is_active)==='false'?' inactive':'')} value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
         : show(r,f)}</td>)}{rowAction&&<td data-label="Account">{rowAction(r)}</td>}</tr>)}</tbody></table>
       {!list ? <p>Loading…</p> : !list.length && <p>No records found.</p>}
     </section>
