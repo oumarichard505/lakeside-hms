@@ -34,17 +34,18 @@ function PasswordField({value,onChange}) {
   </span></label>
 }
 
-function AddEmployee({onAdded,version}) {
+function RecordPicker({records,value,onChange}) {
+  return <label>Clinician record<select value={value} onChange={onChange}>
+    <option value="">Create a new record</option>{records.map(d=><option key={d.id} value={d.id}>{d.full_name}{d.specialty?`, ${d.specialty}`:''}</option>)}
+  </select></label>
+}
+
+function AddEmployee({onAdded,records}) {
   const [form,setForm] = useState(empty)
-  const [doctors,setDoctors] = useState([])
   const [busy,setBusy] = useState(false)
   const [error,setError] = useState('')
   const [added,setAdded] = useState(null)
   const set = k => e => setForm(f=>({...f,[k]:e.target.value}))
-  const loadDoctors = () => db.from('doctors').select('id,full_name,specialty').is('profile_id',null).order('full_name').then(({data,error})=>{
-    if (error) setError(error.message); else setDoctors(data||[])
-  })
-  useEffect(()=>{loadDoctors()},[version])
   async function submit(e) {
     e.preventDefault(); setError(''); setAdded(null); setBusy(true)
     const {data,error}=await callAccounts({action:'create',...form})
@@ -57,9 +58,7 @@ function AddEmployee({onAdded,version}) {
     <label>Full name<input required maxLength="200" autoComplete="off" value={form.full_name} onChange={set('full_name')}/></label>
     <label>Email<input type="email" required autoComplete="off" value={form.email} onChange={set('email')}/></label>
     <label>Role<select value={form.role} onChange={set('role')}>{roles.map(r=><option key={r} value={r}>{r[0].toUpperCase()+r.slice(1)}</option>)}</select></label>
-    {form.role==='doctor'&&<label>Clinician record<select value={form.doctor_id} onChange={set('doctor_id')}>
-      <option value="">Create a new record</option>{doctors.map(d=><option key={d.id} value={d.id}>{d.full_name}{d.specialty?`, ${d.specialty}`:''}</option>)}
-    </select></label>}
+    {form.role==='doctor'&&<RecordPicker records={records} value={form.doctor_id} onChange={set('doctor_id')}/>}
     {form.role==='doctor'&&!form.doctor_id&&<label>Specialty<input required maxLength="200" value={form.specialty} onChange={set('specialty')}/></label>}
     <PasswordField value={form.password} onChange={password=>setForm(f=>({...f,password}))}/>
     <button className="staff-submit" disabled={busy}>{busy?'Creating…':'Create account'}</button>
@@ -121,19 +120,82 @@ function DeleteAccount({person,onClose,onDeleted}) {
   </dialog>
 }
 
+const plainName = v => (v||'').toLowerCase().replace(/^dr\.?\s+/,'').trim()
+
+// Gives a doctor's login the clinician record it needs for patients, shifts and leave.
+function ClinicianSetup({person,records,onClose,onDone}) {
+  const dialog = useRef(null)
+  const [recordId,setRecordId] = useState(()=>{
+    const same=records.filter(d=>plainName(d.full_name)===plainName(person.full_name))
+    return same.length===1?same[0].id:''
+  })
+  const [specialty,setSpecialty] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  useEffect(()=>{dialog.current.showModal()},[])
+  async function submit(e) {
+    e.preventDefault(); setError(''); setBusy(true)
+    const {data,error}=await (recordId
+      ? db.from('doctors').update({profile_id:person.id,is_active:true}).eq('id',recordId).is('profile_id',null).select('id')
+      : db.from('doctors').insert({full_name:person.full_name||'Doctor',specialty:specialty.trim(),is_active:true,profile_id:person.id}).select('id'))
+    setBusy(false)
+    if (error) return setError(error.code==='23505'?'This doctor already has a clinician record. Close this and refresh the page.':error.message)
+    if (!data.length) return setError('That record was just linked to someone else. Choose another.')
+    onDone(); dialog.current.close()
+  }
+  return <dialog ref={dialog} className="card staff-dialog" aria-labelledby="setup-title" onClose={onClose}>
+    <h2 id="setup-title">Set up {person.full_name||'this doctor'}</h2>
+    <form className="dialog-form" onSubmit={submit}>
+      <p>Doctors need a clinician record to see patients, book appointments, clock in and request leave.</p>
+      <RecordPicker records={records} value={recordId} onChange={e=>setRecordId(e.target.value)}/>
+      {recordId?<p>They will get access to the patients and appointments on this record.</p>
+        :<label>Specialty<input required maxLength="200" autoComplete="off" value={specialty} onChange={e=>setSpecialty(e.target.value)}/></label>}
+      {error&&<p role="alert">{error}</p>}
+      <div className="dialog-actions"><button type="button" className="secondary" onClick={()=>dialog.current.close()}>Later</button><button disabled={busy}>{busy?'Saving…':'Finish setup'}</button></div>
+    </form>
+  </dialog>
+}
+
 export default function StaffAccounts({me}) {
   const [version,setVersion] = useState(0)
   const [person,setPerson] = useState(null)
   const [removing,setRemoving] = useState(null)
-  const reload = () => setVersion(v=>v+1)
+  const [settingUp,setSettingUp] = useState(null)
+  const [records,setRecords] = useState(null)
+  const [doctors,setDoctors] = useState([])
+  const [error,setError] = useState('')
+  async function loadLinks() {
+    const [r,p]=await Promise.all([
+      db.from('doctors').select('id,full_name,specialty,profile_id').order('full_name'),
+      db.from('profiles').select('id,full_name,role').eq('role','doctor').order('full_name')
+    ])
+    if (r.error||p.error) {setError((r.error||p.error).message); return null}
+    setError(''); setRecords(r.data); setDoctors(p.data)
+    return r.data
+  }
+  useEffect(()=>{loadLinks()},[])
+  const reload = () => {setVersion(v=>v+1); loadLinks()}
+  const linked = (list,id) => list.some(d=>d.profile_id===id)
+  const unlinkedRecords = (records||[]).filter(d=>!d.profile_id)
+  const waiting = records?doctors.filter(p=>!linked(records,p.id)):[]
+  async function roleChanged(row,field) {
+    if (field!=='role') return
+    const fresh=await loadLinks()
+    if (row.role==='doctor'&&fresh&&!linked(fresh,row.id)) setSettingUp(row)
+  }
   return <>
     <h1>Staff</h1>
-    <AddEmployee onAdded={reload} version={version}/>
-    <Records key={version} name="Staff" me={me} title={false} rowAction={r=><div className="row-actions">
+    {error&&<p role="alert">{error}</p>}
+    {waiting.length>0&&<section className="card setup-card"><h2>{waiting.length===1?'1 doctor needs':`${waiting.length} doctors need`} a clinician record</h2>
+      <p>They can sign in, but can’t see patients, clock in or request leave until this is done.</p>
+      {waiting.map(p=><div className="row" key={p.id}><b>{p.full_name||'Unnamed doctor'}</b><button className="row-action" onClick={()=>setSettingUp(p)}>Set up</button></div>)}</section>}
+    <AddEmployee onAdded={reload} records={unlinkedRecords}/>
+    <Records key={version} name="Staff" me={me} title={false} onChanged={roleChanged} rowAction={r=><div className="row-actions">
       <button className="secondary row-action" onClick={()=>setPerson(r)}>Reset password</button>
       {r.id!==me.id&&<button className="secondary row-action delete-action" onClick={()=>setRemoving(r)}>Delete</button>}
     </div>}/>
     {person&&<ResetPassword person={person} onClose={()=>setPerson(null)}/>}
+    {settingUp&&<ClinicianSetup key={settingUp.id} person={settingUp} records={unlinkedRecords} onClose={()=>setSettingUp(null)} onDone={loadLinks}/>}
     {removing&&<DeleteAccount person={removing} onClose={()=>setRemoving(null)} onDeleted={reload}/>}
   </>
 }

@@ -4,6 +4,7 @@ import {db} from './supabase'
 import {Dashboard, DoctorDashboard, Analytics, Messages, Attendance, LeaveRequests, Reports, DoctorAccess} from './pages'
 import Records from './Records'
 import StaffAccounts from './StaffAccounts'
+import {useUnread, MessageBell} from './Notifications'
 import './styles.css'
 
 function Login() {
@@ -52,6 +53,8 @@ function App() {
   },[])
   const uid = session?.user.id
   useEffect(()=>{ setMe(); if (uid) db.from('profiles').select().eq('id',uid).single().then(({data,error})=>setMe(data || {error:error.message})) },[uid])
+  const [chatWith,setChatWith] = useState(null) // conversation picked from the bell
+  const unread = useUnread(uid,!!me?.role && me.role!=='pending')
   if (session === undefined) return null
   if (!session) return <Login/>
   if (!me) return <p className="login">Loading…</p>
@@ -83,7 +86,7 @@ function App() {
         <nav className="sidebar-nav" aria-label="Main navigation">
           {sections.map(section=><div className="nav-section" key={section.label}>
             <span className="nav-section-label">{section.label}</span>
-            {section.pages.map(n=><button key={n} className={n===page?'nav-item active':'nav-item'} aria-label={n} title={sidebarCollapsed?n:undefined} aria-current={n===page?'page':undefined} onClick={()=>{setPage(n); if (menuOpen) closeMenu()}}>
+            {section.pages.map(n=><button key={n} className={n===page?'nav-item active':'nav-item'} aria-label={n} title={sidebarCollapsed?n:undefined} aria-current={n===page?'page':undefined} onClick={()=>{setPage(n); setChatWith(null); if (menuOpen) closeMenu()}}>
               <span className="nav-icon" aria-hidden="true">{icons[n]}</span><span>{n}</span>{n===page&&<span className="nav-indicator"/>}
             </button>)}
           </div>)}
@@ -95,11 +98,11 @@ function App() {
         </div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><button className="menu-button" ref={menuButton} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={()=>setMenuOpen(true)}>☰</button><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><span className="live-status"><i/>Workspace live</span></header>
+        <header className="topbar"><button className="menu-button" ref={menuButton} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={()=>setMenuOpen(true)}>☰</button><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><div className="topbar-end"><span className="live-status"><i/>Workspace live</span><MessageBell unread={unread} onOpen={id=>{setChatWith(id?{id}:null); setPage('Messages')}}/></div></header>
         <main>
           {page==='Dashboard' ? me.role==='doctor' ? <DoctorDashboard me={me} onNavigate={setPage}/> : <Dashboard me={me}/>
             : page==='Analytics' ? <Analytics/>
-            : page==='Messages' ? <Messages me={me}/>
+            : page==='Messages' ? <Messages me={me} chatWith={chatWith} onRead={unread.refresh}/>
             : page==='Attendance' ? <Attendance me={me}/>
             : page==='Leave' ? <LeaveRequests me={me}/>
             : page==='Reports' ? <Reports me={me}/>

@@ -14,4 +14,4 @@ Admins can also create and delete employee accounts and reset passwords on the S
 
 Test the function with `node --test tests/`.
 
-Apply the SQL files in `supabase/migrations` to your Supabase project before using doctor attendance, leave requests, and role-based patient access. After approving a doctor account on the Staff page, an admin must link it to its clinician record from **Doctor access**.
+Apply the SQL files in `supabase/migrations` to your Supabase project before using doctor attendance, leave requests, and role-based patient access. After approving a doctor account on the Staff page, the Staff page asks the admin to create or link their clinician record. Links can be changed later from **Doctor access**.

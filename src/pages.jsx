@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react'
+import React, {useEffect, useRef, useState} from 'react'
 import {db, when, nice} from './supabase'
 
 function useQuery(build) {
@@ -27,19 +27,22 @@ const saveShift = (doctorId,activeShift) => activeShift
 function useDoctorIdentity(me) {
   const [doctor,setDoctor] = useState(null)
   const [error,setError] = useState('')
+  const [unlinked,setUnlinked] = useState(false)
   useEffect(()=>{
-    let active=true
-    setDoctor(null); setError('')
+    let active=true, timer
+    setDoctor(null); setError(''); setUnlinked(false)
     if (me.role!=='doctor') return ()=>{active=false}
-    db.from('doctors').select('id,full_name').eq('profile_id',me.id).maybeSingle().then(({data,error})=>{
+    const check=()=>db.from('doctors').select('id,full_name').eq('profile_id',me.id).maybeSingle().then(({data,error})=>{
       if (!active) return
-      if (error) setError(error.message)
-      else if (!data) setError('Your account is not linked to a clinician record. Ask an administrator to link it.')
-      else setDoctor(data)
+      setUnlinked(!error&&!data)
+      if (data) {setDoctor(data); return setError('')}
+      setError(error?error.message:'Your account is not linked to a clinician record. Ask an administrator to link it.')
+      timer=setTimeout(check,10000) // unlock by itself once an administrator links it
     })
-    return ()=>{active=false}
+    check()
+    return ()=>{active=false; clearTimeout(timer)}
   },[me.id,me.role])
-  return {doctor,error}
+  return {doctor,error,unlinked}
 }
 
 function List({title,items,render,loaded=true}) {
@@ -132,7 +135,7 @@ export function Dashboard({me}) {
 }
 
 export function DoctorDashboard({me,onNavigate}) {
-  const {doctor,error:identityError} = useDoctorIdentity(me)
+  const {doctor,error:identityError,unlinked} = useDoctorIdentity(me)
   const [patients,setPatients] = useState([])
   const [appointments,setAppointments] = useState([])
   const [shifts,setShifts] = useState([])
@@ -171,6 +174,10 @@ export function DoctorDashboard({me,onNavigate}) {
     else await load()
     setBusy(false)
   }
+  if (unlinked) return <section className="card setup-card"><h2>Your account is almost ready</h2>
+    <p>An administrator still needs to set up your clinician record. Until then you can’t add patients or appointments, clock in, or request leave.</p>
+    <p>You can use Messages now. This page will open by itself when your record is ready.</p>
+    <button onClick={()=>onNavigate('Messages')}>Message an administrator</button></section>
   if (identityError) return <section className="card"><h2>Clinician account setup</h2><p role="alert">{identityError}</p></section>
   return <div className="dashboard">
     <section className="welcome-banner">
@@ -344,7 +351,7 @@ export function DoctorAccess() {
   </>
 }
 
-export function Messages({me}) {
+export function Messages({me,chatWith,onRead}) {
   const [people,,peopleError,peopleLoaded] = useQuery(()=>db.from('profiles').select('id,full_name,role').neq('role','pending').neq('id',me.id))
   const [msgs,load,msgsError] = useQuery(()=>db.from('messages').select().order('created_at'))
   const [to,setTo] = useState('')
@@ -352,19 +359,26 @@ export function Messages({me}) {
   const [error,setError] = useState('')
   useEffect(()=>{const t=setInterval(load,5000); return ()=>clearInterval(t)},[])
   const thread = msgs.filter(m=>m.sender_id===to||m.recipient_id===to)
-  async function open(id) {
-    setTo(id)
-    await db.from('messages').update({read_at:new Date().toISOString()}).eq('sender_id',id).eq('recipient_id',me.id).is('read_at',null)
-    load()
-  }
+  useEffect(()=>{if (chatWith) setTo(chatWith.id)},[chatWith])
+  // Mark the open conversation as read, including messages that arrive while it is open.
+  const marked = useRef(new Set())
+  useEffect(()=>{
+    const fresh=msgs.filter(m=>m.sender_id===to&&m.recipient_id===me.id&&!m.read_at&&!marked.current.has(m.id)).map(m=>m.id)
+    if (!to || !fresh.length || document.hidden) return
+    fresh.forEach(id=>marked.current.add(id)) // try each message once
+    db.from('messages').update({read_at:new Date().toISOString()}).eq('sender_id',to).eq('recipient_id',me.id).is('read_at',null).then(({error})=>{
+      if (error) fresh.forEach(id=>marked.current.delete(id))
+      else {load(); onRead?.()}
+    })
+  },[msgs,to])
   async function send(e) {
     e.preventDefault()
     const {error} = await db.from('messages').insert({recipient_id:to,body})
     setError(error?.message||''); if (!error) {setBody(''); load()}
   }
   return <><h1>Messages</h1><LoadError errors={[peopleError,msgsError]}/><div className="chat">
-    <section className="card">{people.map(p=>{const n=msgs.filter(m=>m.sender_id===p.id&&!m.read_at).length
-      return <button key={p.id} className={to===p.id?'on':''} onClick={()=>open(p.id)}>{p.full_name||p.role}{n>0&&` (${n} new)`}</button>})}
+    <section className="card">{people.map(p=>{const n=msgs.filter(m=>m.sender_id===p.id&&m.recipient_id===me.id&&!m.read_at).length
+      return <button key={p.id} className={to===p.id?'on':''} onClick={()=>setTo(p.id)}>{p.full_name||p.role}{n>0&&` (${n} new)`}</button>})}
       {peopleLoaded && !people.length && <p>No other approved staff yet.</p>}</section>
     <section className="card">{to ? <>{thread.map(m=><p key={m.id} className={'msg '+(m.sender_id===me.id?'mine':'')}>{m.body}<small>{when(m.created_at)}</small></p>)}
       <form onSubmit={send}><input aria-label="Message" placeholder="Write a message" required maxLength="4000" value={body} onChange={e=>setBody(e.target.value)}/><button>Send</button></form></> : <p>Choose a colleague to start.</p>}
