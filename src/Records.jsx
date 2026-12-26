@@ -1,5 +1,7 @@
 import React, {useEffect, useState} from 'react'
 import {db, when, nice} from './supabase'
+import {Icon} from './dashboardParts'
+import {PageHero, Avatar, StatusCounts, Skeleton, Empty, tone} from './pageParts'
 
 // field: [column, label, type or list of options]
 const patient = ['patient_id','Patient','patients'], doctor = ['doctor_id','Doctor','doctors']
@@ -12,6 +14,15 @@ export const pages = {
   Operations:{table:'operations',fields:[patient,['surgeon_id','Surgeon','doctors'],['procedure','Procedure','text'],['scheduled_at','Time','datetime-local'],status('scheduled','in_preparation','in_progress','completed','cancelled')]},
   Care:{table:'care_updates',fields:[['type','Type',['lab_result','medication_review','bed_transfer','discharge']],['details','Details','text'],patient,['is_done','Done',['false','true']]]},
   Staff:{table:'profiles',noAdd:true,fields:[['full_name','Name','readonly'],['role','Role',['pending','admin','doctor','nurse','receptionist']]]}
+}
+const looks = {
+  Patients:['patients','CLINICAL','Everyone in your care, with their current condition.'],
+  Doctors:['doctors','CLINICAL','Clinicians on record and whether they are active.'],
+  Appointments:['calendar','CARE COORDINATION','Every booked visit and where it stands.'],
+  Treatments:['treatment','CARE COORDINATION','Treatments planned, under way and completed.'],
+  Operations:['operation','CARE COORDINATION','Theatre schedule from preparation to completion.'],
+  Care:['care','CARE COORDINATION','Lab results, reviews, transfers and discharges.'],
+  Staff:['staff','ADMINISTRATION','']
 }
 const editable = ['status','condition','is_done','is_active','role']
 
@@ -70,18 +81,22 @@ export default function Records({name,me,title=true,rowAction,onChanged}) {
     return <label key={k}>{label}<input {...props} key={undefined} type={type}/></label>
   }
   const list = rows?.filter(r=>fields.map(f=>show(r,f)).join(' ').toLowerCase().includes(q.toLowerCase()))
+  const [icon,eyebrow,blurb] = looks[name]
+  const named = ['full_name','patient_id'].includes(fields[0][0])
+  const person = text => <span className="cell-person"><Avatar name={text}/>{text}</span>
   return <>
-    {title&&<h1>{name}</h1>}
-    {canAdd && <form className="card add" onSubmit={add}>{addFields.map(input)}<button disabled={isDoctor&&!doctorId}>Add record</button></form>}
+    {title&&<PageHero icon={icon} eyebrow={eyebrow} title={name} text={blurb}>{rows&&<span className="hero-count"><b>{rows.length}</b>{rows.length===1?'record':'records'}</span>}</PageHero>}
+    {canAdd && <form className="card add" onSubmit={add}><h2 className="form-title"><i><Icon name={icon}/></i>New record</h2>{addFields.map(input)}<button disabled={isDoctor&&!doctorId}>Add record</button></form>}
     {identityError&&isDoctor&&canAdd&&<p role="alert">{identityError}</p>}
     {error && <p role="alert">{error}</p>}
     <section className="card scroll">
-      <input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
+      <div className="table-tools"><input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
+        {rows?.length>0&&<StatusCounts rows={rows} field={fields.find(f=>editable.includes(f[0]))}/>}</div>
       <table><thead><tr>{fields.map(f=><th key={f[0]}>{f[1]}</th>)}{rowAction&&<th>Account</th>}</tr></thead>
       <tbody>{list?.map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]} data-label={f[1]}>{editable.includes(f[0])
-        ? <select className={'pill'+(f[0]==='is_active'&&String(r.is_active)==='false'?' inactive':'')} value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
-        : show(r,f)}</td>)}{rowAction&&<td data-label="Account">{rowAction(r)}</td>}</tr>)}</tbody></table>
-      {!list ? <p>Loading…</p> : !list.length && <p>No records found.</p>}
+        ? <select className={'pill'+(f[0]==='is_active'&&String(r.is_active)==='false'?' inactive':tone(r[f[0]],f[0]))} value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
+        : named&&f===fields[0]&&show(r,f) ? person(show(r,f)) : show(r,f)}</td>)}{rowAction&&<td data-label="Account">{rowAction(r)}</td>}</tr>)}</tbody></table>
+      {!list ? <><p>Loading…</p>{!error&&<Skeleton/>}</> : !list.length && <Empty icon={icon}>No records found.</Empty>}
     </section>
   </>
 }
