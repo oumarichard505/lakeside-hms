@@ -1,6 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react'
 import {db} from './supabase'
 import Records from './Records'
+import {Icon} from './dashboardParts'
+import {PageHero, Person} from './pageParts'
 
 const roles = ['doctor','nurse','receptionist','admin']
 const empty = {full_name:'',email:'',role:'doctor',doctor_id:'',specialty:'',password:''}
@@ -54,7 +56,7 @@ function AddEmployee({onAdded,records}) {
     setAdded({...data,password:form.password}); setForm(empty); onAdded()
   }
   return <form className="card staff-form" onSubmit={submit}>
-    <h2>Add an employee</h2>
+    <h2 className="form-title"><i><Icon name="addPatient"/></i>Add an employee</h2>
     <label>Full name<input required maxLength="200" autoComplete="off" value={form.full_name} onChange={set('full_name')}/></label>
     <label>Email<input type="email" required autoComplete="off" value={form.email} onChange={set('email')}/></label>
     <label>Role<select value={form.role} onChange={set('role')}>{roles.map(r=><option key={r} value={r}>{r[0].toUpperCase()+r.slice(1)}</option>)}</select></label>
@@ -184,11 +186,11 @@ export default function StaffAccounts({me}) {
     if (row.role==='doctor'&&fresh&&!linked(fresh,row.id)) setSettingUp(row)
   }
   return <>
-    <h1>Staff</h1>
+    <PageHero icon="staff" eyebrow="ADMINISTRATION" title="Staff" text="Accounts, roles and passwords for everyone on your team."/>
     {error&&<p role="alert">{error}</p>}
     {waiting.length>0&&<section className="card setup-card"><h2>{waiting.length===1?'1 doctor needs':`${waiting.length} doctors need`} a clinician record</h2>
       <p>They can sign in, but can’t see patients, clock in or request leave until this is done.</p>
-      {waiting.map(p=><div className="row" key={p.id}><b>{p.full_name||'Unnamed doctor'}</b><button className="row-action" onClick={()=>setSettingUp(p)}>Set up</button></div>)}</section>}
+      {waiting.map(p=><div className="row" key={p.id}><Person name={p.full_name||'Unnamed doctor'}/><button className="row-action" onClick={()=>setSettingUp(p)}>Set up</button></div>)}</section>}
     <AddEmployee onAdded={reload} records={unlinkedRecords}/>
     <Records key={version} name="Staff" me={me} title={false} onChanged={roleChanged} rowAction={r=><div className="row-actions">
       <button className="secondary row-action" onClick={()=>setPerson(r)}>Reset password</button>

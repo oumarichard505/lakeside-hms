@@ -101,14 +101,14 @@ function App() {
         <header className="topbar"><button className="menu-button" ref={menuButton} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={()=>setMenuOpen(true)}>☰</button><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><div className="topbar-end"><span className="live-status"><i/>Workspace live</span><MessageBell unread={unread} onOpen={id=>{setChatWith(id?{id}:null); setPage('Messages')}}/></div></header>
         <main>
           {page==='Dashboard' ? me.role==='doctor' ? <DoctorDashboard me={me} onNavigate={setPage}/> : <Dashboard me={me}/>
-            : page==='Analytics' ? <Analytics/>
+            : <div className="page-view" key={page}>{page==='Analytics' ? <Analytics/>
             : page==='Messages' ? <Messages me={me} chatWith={chatWith} onRead={unread.refresh}/>
             : page==='Attendance' ? <Attendance me={me}/>
             : page==='Leave' ? <LeaveRequests me={me}/>
             : page==='Reports' ? <Reports me={me}/>
             : page==='Doctor access' ? <DoctorAccess/>
             : page==='Staff' && me.role==='admin' ? <StaffAccounts me={me}/>
-            : <Records key={page} name={page} me={me}/>}
+            : <Records key={page} name={page} me={me}/>}</div>}
         </main>
       </div>
     </div>

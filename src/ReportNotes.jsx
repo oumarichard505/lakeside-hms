@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react'
 import {db, when} from './supabase'
+import {Icon} from './dashboardParts'
 
 const explain = e => ['PGRST205','42P01'].includes(e.code) ? 'Saved notes are not set up in the database yet.' : e.message
 const isToday = v => new Date(v).toDateString()===new Date().toDateString()
@@ -26,8 +27,8 @@ export default function ReportNotes({me}) {
   }
   const prints = !!draft.trim() || (notes||[]).some(n=>isToday(n.created_at))
   return <section className={'card report-notes'+(prints?'':' empty')}>
-    {isAdmin ? <h2>Staff notes</h2> : <form onSubmit={save}>
-      <h2><label htmlFor="report-notes">Additional notes<span className="notes-hint"> (optional)</span></label></h2>
+    {isAdmin ? <h2 className="form-title"><i><Icon name="note"/></i>Staff notes</h2> : <form onSubmit={save}>
+      <h2 className="form-title"><i><Icon name="note"/></i><label htmlFor="report-notes">Additional notes<span className="notes-hint"> (optional)</span></label></h2>
       <textarea id="report-notes" maxLength="2000" placeholder="Add anything you want to include in this report" value={draft} onChange={e=>{setDraft(e.target.value); setSaved(false)}}/>
       <p className="notes-print">{draft}</p>
       <div className="notes-actions"><button disabled={busy||!draft.trim()}>{busy?'Saving…':'Save note'}</button><small>Administrators can read saved notes. They can’t be edited afterwards.</small></div>
