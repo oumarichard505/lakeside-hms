@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react'
+import React, {useEffect, useRef, useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {db} from './supabase'
 import {Dashboard, DoctorDashboard, Analytics, Messages, Attendance, LeaveRequests, Reports, DoctorAccess} from './pages'
@@ -34,6 +34,16 @@ function App() {
   const [me,setMe] = useState()
   const [page,setPage] = useState('Dashboard')
   const [sidebarCollapsed,setSidebarCollapsed] = useState(false)
+  const [menuOpen,setMenuOpen] = useState(false) // slide-in menu on phones and tablets
+  const menuButton = useRef(null), closeButton = useRef(null)
+  const closeMenu = () => {setMenuOpen(false); menuButton.current?.focus()}
+  useEffect(()=>{
+    if (!menuOpen) return
+    closeButton.current?.focus()
+    const onKey = e => {if (e.key==='Escape') closeMenu()}
+    addEventListener('keydown',onKey)
+    return ()=>removeEventListener('keydown',onKey)
+  },[menuOpen])
   useEffect(()=>{
     db.auth.getSession().then(({data})=>setSession(data.session))
     const {data} = db.auth.onAuthStateChange((_,s)=>setSession(s))
@@ -57,20 +67,22 @@ function App() {
     {label:'Staff operations',pages:me.role==='admin'?['Attendance','Leave','Reports','Doctor access']:[]},
     {label:'Workspace',pages:['Messages',...(me.role==='admin'?['Staff']:[])]}
   ].filter(section=>section.pages.length)
-  const icons = {Dashboard:'▦',Analytics:'◔',Patients:'♡',Doctors:'✚',Appointments:'◷',Treatments:'✚',Operations:'⌘',Care:'☑',Messages:'✉',Staff:'♙',Attendance:'◷',Leave:'▤',Reports:'▥','Doctor access':'♙'}
+  const icons = {Dashboard:'▦',Analytics:'◔',Patients:'♡',Doctors:'✚',Appointments:'◷',Treatments:'⚕\uFE0E',Operations:'⌘',Care:'☑',Messages:'✉',Staff:'♙',Attendance:'⏱\uFE0E',Leave:'▤',Reports:'▥','Doctor access':'⚿'}
   const initials = (me.full_name||'Staff').split(/\s+/).slice(0,2).map(n=>n[0]).join('').toUpperCase()
   return <>
-    <div className={`app-shell${sidebarCollapsed?' sidebar-collapsed':''}`}>
-      <aside className="sidebar">
+    <div className={`app-shell${sidebarCollapsed?' sidebar-collapsed':''}${menuOpen?' menu-open':''}`}>
+      <div className="sidebar-backdrop" onClick={closeMenu}/>
+      <aside className="sidebar" id="app-sidebar">
         <div className="sidebar-head">
           <div className="sidebar-brand"><span className="brand-mark">✚</span><span className="brand-copy">Lakeside<small>HEALTHCARE</small></span></div>
           <button className="sidebar-toggle" aria-label={sidebarCollapsed?'Expand navigation':'Collapse navigation'} title={sidebarCollapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(!sidebarCollapsed)}>{sidebarCollapsed?'›':'‹'}</button>
+          <button className="sidebar-toggle sidebar-close" ref={closeButton} aria-label="Close menu" onClick={closeMenu}>×</button>
         </div>
         <div className="sidebar-caption">WORKSPACE</div>
         <nav className="sidebar-nav" aria-label="Main navigation">
           {sections.map(section=><div className="nav-section" key={section.label}>
             <span className="nav-section-label">{section.label}</span>
-            {section.pages.map(n=><button key={n} className={n===page?'nav-item active':''} aria-label={n} title={sidebarCollapsed?n:undefined} aria-current={n===page?'page':undefined} onClick={()=>setPage(n)}>
+            {section.pages.map(n=><button key={n} className={n===page?'nav-item active':'nav-item'} aria-label={n} title={sidebarCollapsed?n:undefined} aria-current={n===page?'page':undefined} onClick={()=>{setPage(n); if (menuOpen) closeMenu()}}>
               <span className="nav-icon" aria-hidden="true">{icons[n]}</span><span>{n}</span>{n===page&&<span className="nav-indicator"/>}
             </button>)}
           </div>)}
@@ -82,7 +94,7 @@ function App() {
         </div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><span className="live-status"><i/>Workspace live</span></header>
+        <header className="topbar"><button className="menu-button" ref={menuButton} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={()=>setMenuOpen(true)}>☰</button><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><span className="live-status"><i/>Workspace live</span></header>
         <main>
           {page==='Dashboard' ? me.role==='doctor' ? <DoctorDashboard me={me} onNavigate={setPage}/> : <Dashboard me={me}/>
             : page==='Analytics' ? <Analytics/>

@@ -3,11 +3,23 @@ import {db, when, nice} from './supabase'
 
 function useQuery(build) {
   const [data,setData] = useState([])
-  const load = () => build().then(r=>setData(r.data||[]))
+  const [error,setError] = useState('')
+  const [loaded,setLoaded] = useState(false)
+  // On failure keep the last good data; `loaded` stays false until a load has succeeded.
+  const load = () => build().then(r=>{
+    if (r.error) return setError(r.error.message||'Could not load data.')
+    setData(r.data||[]); setError(''); setLoaded(true)
+  })
   useEffect(()=>{load()},[])
-  return [data,load]
+  return [data,load,error,loaded]
 }
-const today = () => new Date(new Date().setHours(0,0,0,0)).toISOString()
+const startOfDay = (offset=0) => {const d=new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()+offset); return d.toISOString()}
+const today = () => startOfDay()
+const tomorrow = () => startOfDay(1)
+function LoadError({errors}) {
+  const messages=[...new Set(errors.filter(Boolean))]
+  return messages.length ? <p role="alert">Some data could not be loaded, so what you see may be missing or out of date. {messages.join(' ')}</p> : null
+}
 const saveShift = (doctorId,activeShift) => activeShift
   ? db.from('shift_attendance').update({clock_out_at:new Date().toISOString()}).eq('id',activeShift.id).is('clock_out_at',null).select('id')
   : db.from('shift_attendance').insert({doctor_id:doctorId}).select('id')
@@ -30,17 +42,18 @@ function useDoctorIdentity(me) {
   return {doctor,error}
 }
 
-function List({title,items,render}) {
-  return <section className="card"><h2>{title}</h2>{items.map(i=><div className="row" key={i.id}>{render(i)}</div>)}{!items.length && <p>Nothing to show yet.</p>}</section>
+function List({title,items,render,loaded=true}) {
+  return <section className="card"><h2>{title}</h2>{items.map(i=><div className="row" key={i.id}>{render(i)}</div>)}{!items.length && <p>{loaded?'Nothing to show yet.':'Not loaded.'}</p>}</section>
 }
 const line = (a,b,tag) => <><div><b>{a}</b><small>{b}</small></div><span className={'pill '+tag}>{nice(tag)}</span></>
 
-function PatientAcuity({patients}) {
+function PatientAcuity({patients,loaded}) {
   const levels = [
     {key:'stable',label:'Stable',color:'#17968e'},
     {key:'observation',label:'Observation',color:'#e4a53a'},
     {key:'critical',label:'Critical',color:'#df6d68'}
   ]
+  if (!loaded) return <section className="card acuity-card"><h2>Patient acuity</h2><p>Not loaded.</p></section>
   return <section className="card acuity-card">
     <div className="section-heading"><div><span className="eyebrow">CLINICAL SNAPSHOT</span><h2>Patient acuity</h2></div><span className="subtle">{patients.length} patients</span></div>
     <div className="acuity-chart" role="img" aria-label={`Patient acuity across ${patients.length} patients`}>
@@ -59,9 +72,10 @@ function PatientAcuity({patients}) {
 }
 
 export function Analytics() {
-  const [p] = useQuery(()=>db.from('patients').select('condition'))
+  const [p,,error,loaded] = useQuery(()=>db.from('patients').select('condition'))
   const keys = ['stable','observation','critical'], colors = ['#08716c','#4cbcb6','#5d8d88']
   const counts = keys.map(k=>p.filter(x=>x.condition===k).length)
+  if (!loaded) return <section className="card"><h2>Current patient analytics</h2>{error?<LoadError errors={[error]}/>:<p>Loading…</p>}</section>
   let at = 0
   const stops = counts.map((c,i)=>{const from=at; at+=c/(p.length||1)*100; return `${colors[i]} ${from}% ${at}%`})
   return <section className="card"><h2>Current patient analytics</h2><div className="chart">
@@ -71,12 +85,12 @@ export function Analytics() {
 }
 
 export function Dashboard({me}) {
-  const [doctors,loadDoctors] = useQuery(()=>db.from('doctors').select('id,is_active'))
-  const [patients,loadPatients] = useQuery(()=>db.from('patients').select('id,condition'))
-  const [appts,loadAppts] = useQuery(()=>db.from('appointments').select('*,patients(full_name)').gte('scheduled_at',today()).order('scheduled_at'))
-  const [treat,loadTreat] = useQuery(()=>db.from('treatments').select('*,patients(full_name),doctors(full_name)').order('treatment_at',{ascending:false}).limit(5))
-  const [ops,loadOps] = useQuery(()=>db.from('operations').select('*,patients(full_name),doctors(full_name)').gte('scheduled_at',today()).order('scheduled_at').limit(4))
-  const [care,loadCare] = useQuery(()=>db.from('care_updates').select().eq('is_done',false).order('created_at',{ascending:false}).limit(5))
+  const [doctors,loadDoctors,doctorsError,doctorsLoaded] = useQuery(()=>db.from('doctors').select('id,is_active'))
+  const [patients,loadPatients,patientsError,patientsLoaded] = useQuery(()=>db.from('patients').select('id,condition'))
+  const [appts,loadAppts,apptsError,apptsLoaded] = useQuery(()=>db.from('appointments').select('*,patients(full_name)').gte('scheduled_at',today()).lt('scheduled_at',tomorrow()).order('scheduled_at'))
+  const [treat,loadTreat,treatError,treatLoaded] = useQuery(()=>db.from('treatments').select('*,patients(full_name),doctors(full_name)').order('treatment_at',{ascending:false}).limit(5))
+  const [ops,loadOps,opsError,opsLoaded] = useQuery(()=>db.from('operations').select('*,patients(full_name),doctors(full_name)').gte('scheduled_at',today()).order('scheduled_at').limit(4))
+  const [care,loadCare,careError,careLoaded] = useQuery(()=>db.from('care_updates').select().eq('is_done',false).order('created_at',{ascending:false}).limit(5))
   const [refreshing,setRefreshing] = useState(false)
   async function refresh() {
     setRefreshing(true)
@@ -96,21 +110,22 @@ export function Dashboard({me}) {
         <div><span className="eyebrow">CLINICAL OVERVIEW · {dateLabel}</span><h1>{greeting}, {me.full_name?.split(' ')[0]||'there'}</h1><p>Here’s what’s happening across your care team today.</p></div>
         <button className="refresh-button" onClick={refresh} disabled={refreshing}><span className={refreshing?'spin':''}>↻</span>{refreshing?'Refreshing':'Refresh data'}</button>
       </section>
+      <LoadError errors={[doctorsError,patientsError,apptsError,treatError,opsError,careError]}/>
       <div className="stats">
         {[
-          {label:'Registered patients',value:patients.length,note:'Across all care',icon:'♡',tone:'teal'},
-          {label:'Active doctors',value:doctors.filter(d=>d.is_active).length,note:'Available clinicians',icon:'✚',tone:'blue'},
-          {label:'Today’s appointments',value:appts.length,note:'Scheduled from today',icon:'◷',tone:'amber'}
+          {label:'Registered patients',value:patientsLoaded?patients.length:'—',note:'Across all care',icon:'♡',tone:'teal'},
+          {label:'Active doctors',value:doctorsLoaded?doctors.filter(d=>d.is_active).length:'—',note:'Available clinicians',icon:'✚',tone:'blue'},
+          {label:'Today’s appointments',value:apptsLoaded?appts.length:'—',note:'Scheduled today',icon:'◷',tone:'amber'}
         ].map((item,index)=><div className={`stat-card ${item.tone}`} key={item.label} style={{'--card-order':index}}>
           <div className="stat-top"><span>{item.label}</span><i>{item.icon}</i></div><strong className="stat-value">{item.value}</strong><small>{item.note}</small>
         </div>)}
       </div>
       <div className="dashboard-grid">
-        <PatientAcuity patients={patients}/>
-        <List title="Today’s appointments" items={appts.slice(0,5)} render={a=>line(a.patients?.full_name,`${a.reason}, ${when(a.scheduled_at)}`,a.status)}/>
-        <List title="Operation schedule" items={ops} render={o=>line(o.patients?.full_name,`${o.procedure}, ${o.doctors?.full_name||'unassigned'}, ${when(o.scheduled_at)}`,o.status)}/>
-        <List title="Care updates" items={care} render={c=>line(nice(c.type),c.details,'')}/>
-        <List title="Recent treatments" items={treat} render={t=>line(t.patients?.full_name,`${t.treatment}, ${t.doctors?.full_name||'unassigned'}, ${when(t.treatment_at)}`,t.status)}/>
+        <PatientAcuity patients={patients} loaded={patientsLoaded}/>
+        <List title="Today’s appointments" items={appts.slice(0,5)} loaded={apptsLoaded} render={a=>line(a.patients?.full_name,`${a.reason}, ${when(a.scheduled_at)}`,a.status)}/>
+        <List title="Operation schedule" items={ops} loaded={opsLoaded} render={o=>line(o.patients?.full_name,`${o.procedure}, ${o.doctors?.full_name||'unassigned'}, ${when(o.scheduled_at)}`,o.status)}/>
+        <List title="Care updates" items={care} loaded={careLoaded} render={c=>line(nice(c.type),c.details,'')}/>
+        <List title="Recent treatments" items={treat} loaded={treatLoaded} render={t=>line(t.patients?.full_name,`${t.treatment}, ${t.doctors?.full_name||'unassigned'}, ${when(t.treatment_at)}`,t.status)}/>
       </div>
     </div>
   </>
@@ -124,12 +139,13 @@ export function DoctorDashboard({me,onNavigate}) {
   const [leaves,setLeaves] = useState([])
   const [error,setError] = useState('')
   const [loading,setLoading] = useState(false)
+  const [loaded,setLoaded] = useState(false)
   const [busy,setBusy] = useState(false)
   async function load() {
     setLoading(true); setError('')
     const results=await Promise.all([
       db.from('patients').select('id,full_name,condition').order('full_name').limit(100),
-      db.from('appointments').select('id,reason,status,scheduled_at,patients(full_name)').gte('scheduled_at',today()).order('scheduled_at').limit(6),
+      db.from('appointments').select('id,reason,status,scheduled_at,patients(full_name)').gte('scheduled_at',today()).lt('scheduled_at',tomorrow()).order('scheduled_at'),
       db.from('shift_attendance').select('id,clock_in_at,clock_out_at').order('clock_in_at',{ascending:false}).limit(1),
       db.from('leave_requests').select('id,status,starts_on,ends_on').order('created_at',{ascending:false}).limit(5)
     ])
@@ -140,6 +156,7 @@ export function DoctorDashboard({me,onNavigate}) {
       setAppointments(results[1].data||[])
       setShifts(results[2].data||[])
       setLeaves(results[3].data||[])
+      setLoaded(true)
     }
     setLoading(false)
   }
@@ -162,11 +179,11 @@ export function DoctorDashboard({me,onNavigate}) {
     </section>
     {error&&<p role="alert">{error}</p>}
     <div className="stats">
-      {[['My patients',patients.length,'Assigned to you','♡'],['Today’s appointments',appointments.length,'Scheduled today','◷'],['Leave requests',leaves.filter(l=>l.status==='pending').length,'Awaiting review','▤']].map(([label,value,note,icon],index)=><div className="stat-card" key={label} style={{'--card-order':index}}><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong className="stat-value">{value}</strong><small>{note}</small></div>)}
+      {[['My patients',patients.length,'Assigned to you','♡'],['Today’s appointments',appointments.length,'Scheduled today','◷'],['Leave requests',leaves.filter(l=>l.status==='pending').length,'Awaiting review','▤']].map(([label,value,note,icon],index)=><div className="stat-card" key={label} style={{'--card-order':index}}><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong className="stat-value">{loaded?value:'—'}</strong><small>{note}</small></div>)}
     </div>
     <section className="card shift-banner">
-      <div><span className="eyebrow">SHIFT STATUS</span><h2>{activeShift?'You are checked in':'You are off shift'}</h2>{activeShift&&<small>Started {when(activeShift.clock_in_at)}</small>}</div>
-      <button onClick={toggleShift} disabled={!doctor||busy||loading}>{busy?'Updating…':activeShift?'Clock out':'Clock in'}</button>
+      <div><span className="eyebrow">SHIFT STATUS</span><h2>{!loaded?'Shift status not loaded':activeShift?'You are checked in':'You are off shift'}</h2>{activeShift&&<small>Started {when(activeShift.clock_in_at)}</small>}</div>
+      <button onClick={toggleShift} disabled={!doctor||!loaded||busy||loading}>{busy?'Updating…':activeShift?'Clock out':'Clock in'}</button>
     </section>
     <div className="doctor-actions">
       <button onClick={()=>onNavigate('Patients')}>＋ Add patient</button>
@@ -175,8 +192,8 @@ export function DoctorDashboard({me,onNavigate}) {
       <button className="secondary-action" onClick={()=>onNavigate('Reports')}>View reports</button>
     </div>
     <div className="dashboard-grid">
-      <List title="Today’s appointments" items={appointments} render={a=>line(a.patients?.full_name,`${a.reason}, ${when(a.scheduled_at)}`,a.status)}/>
-      <List title="My patients" items={patients.slice(0,6)} render={p=>line(p.full_name,nice(p.condition),p.condition)}/>
+      <List title="Today’s appointments" items={appointments.slice(0,6)} loaded={loaded} render={a=>line(a.patients?.full_name,`${a.reason}, ${when(a.scheduled_at)}`,a.status)}/>
+      <List title="My patients" items={patients.slice(0,6)} loaded={loaded} render={p=>line(p.full_name,nice(p.condition),p.condition)}/>
     </div>
   </div>
 }
@@ -328,8 +345,8 @@ export function DoctorAccess() {
 }
 
 export function Messages({me}) {
-  const [people] = useQuery(()=>db.from('profiles').select('id,full_name,role').neq('role','pending').neq('id',me.id))
-  const [msgs,load] = useQuery(()=>db.from('messages').select().order('created_at'))
+  const [people,,peopleError,peopleLoaded] = useQuery(()=>db.from('profiles').select('id,full_name,role').neq('role','pending').neq('id',me.id))
+  const [msgs,load,msgsError] = useQuery(()=>db.from('messages').select().order('created_at'))
   const [to,setTo] = useState('')
   const [body,setBody] = useState('')
   const [error,setError] = useState('')
@@ -345,10 +362,10 @@ export function Messages({me}) {
     const {error} = await db.from('messages').insert({recipient_id:to,body})
     setError(error?.message||''); if (!error) {setBody(''); load()}
   }
-  return <><h1>Messages</h1><div className="chat">
+  return <><h1>Messages</h1><LoadError errors={[peopleError,msgsError]}/><div className="chat">
     <section className="card">{people.map(p=>{const n=msgs.filter(m=>m.sender_id===p.id&&!m.read_at).length
       return <button key={p.id} className={to===p.id?'on':''} onClick={()=>open(p.id)}>{p.full_name||p.role}{n>0&&` (${n} new)`}</button>})}
-      {!people.length && <p>No other approved staff yet.</p>}</section>
+      {peopleLoaded && !people.length && <p>No other approved staff yet.</p>}</section>
     <section className="card">{to ? <>{thread.map(m=><p key={m.id} className={'msg '+(m.sender_id===me.id?'mine':'')}>{m.body}<small>{when(m.created_at)}</small></p>)}
       <form onSubmit={send}><input aria-label="Message" placeholder="Write a message" required maxLength="4000" value={body} onChange={e=>setBody(e.target.value)}/><button>Send</button></form></> : <p>Choose a colleague to start.</p>}
       {error && <p role="alert">{error}</p>}</section>
