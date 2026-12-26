@@ -35,7 +35,7 @@ test('creates a confirmed login and an approved profile',async()=>{
   for (const trigger of [true,false]) {
     const {db,call}=setup({trigger}), r=await call(nurse)
     assert.equal(r.status,200); assert.equal(r.email,'new.nurse@example.test'); assert.equal(r.password,undefined)
-    assert.equal(db.users.at(-1).email_confirm,true)
+    assert.equal(db.users.at(-1).email_confirm,true); assert.equal(db.users.at(-1).user_metadata.must_change_password,true)
     assert.deepEqual(db.profiles.filter(p=>p.id===r.id),[{id:r.id,full_name:'New Nurse',role:'nurse'}])
     assert.equal(db.doctors.length,0)
   }
@@ -75,6 +75,9 @@ test('resets only the chosen employee’s password',async()=>{
   const r=await call({action:'reset_password',user_id:id,password:'brand-new-1'})
   assert.deepEqual(r,{status:200,id,full_name:'Dr Who'})
   assert.equal(db.users.find(u=>u.id===id).password,'brand-new-1'); assert.equal(db.users.find(u=>u.id===adminId).password,'original-pass')
+  assert.equal(db.users.find(u=>u.id===id).user_metadata.must_change_password,true)
+  await call({action:'reset_password',user_id:adminId,password:'my-own-pass'})
+  assert.equal(db.users.find(u=>u.id===adminId).user_metadata,undefined)
   assert.equal((await call({action:'reset_password',user_id:id,password:'short'})).status,400)
   assert.equal((await call({action:'reset_password',user_id:'11111111-1111-4111-8111-111111111111',password:'brand-new-1'})).status,404)
 })

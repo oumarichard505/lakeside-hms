@@ -95,6 +95,8 @@
 .page-view .analytics .ring{width:210px;height:210px}
 .page-view .analytics .ring-body{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,64px);max-width:760px}
 
+.page-view .show-more{display:flex;align-items:center;justify-content:center;gap:14px;padding-top:16px;color:#5d7073;font-size:.8rem}
+.page-view .chat .show-more button{display:inline-block;width:auto;border-color:#dbe8e7;background:#fff;color:#315e5b}
 .page-view .skeleton{display:grid;gap:12px;margin-top:18px}
 .page-view .skeleton span{height:40px;border-radius:11px;background:linear-gradient(90deg,#edf3f3 25%,#f8fbfb 45%,#edf3f3 65%) 0 0/300% 100%;animation:p-shimmer 1.5s linear infinite}
 @keyframes p-shimmer{from{background-position:100% 0}to{background-position:0 0}}

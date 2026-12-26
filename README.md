@@ -12,6 +12,8 @@ Admins can also create and delete employee accounts and reset passwords on the S
     npx supabase login
     npx supabase functions deploy admin-users --use-api --project-ref YOUR_PROJECT_REF
 
-Test the function with `node --test tests/`.
+New and reset passwords are temporary: the employee chooses their own at the next sign-in. For “Forgot password?” emails, add your site’s address under Authentication → URL Configuration in Supabase.
 
-Apply the SQL files in `supabase/migrations`, in order, to your Supabase project before using doctor attendance, leave requests, role-based patient access, and saved report notes. After approving a doctor account on the Staff page, the Staff page asks the admin to create or link their clinician record. Links can be changed later from **Doctor access**.
+Test the function and data loading with `node --test tests/`.
+
+Apply the SQL files in `supabase/migrations`, in order, to your Supabase project before using doctor attendance, leave requests, role-based patient access, saved report notes, and blocking inactive doctors. After approving a doctor account on the Staff page, the Staff page asks the admin to create or link their clinician record. Links can be changed later from **Doctor access**.

@@ -1,5 +1,5 @@
 import React, {useEffect, useState} from 'react'
-import {db, when, nice} from './supabase'
+import {db, all, when, nice} from './supabase'
 import {Icon} from './dashboardParts'
 import {PageHero, Avatar, StatusCounts, Skeleton, Empty, tone} from './pageParts'
 
@@ -26,12 +26,18 @@ const looks = {
 }
 const editable = ['status','condition','is_done','is_active','role']
 
+// Lists load in this order, newest or alphabetical first.
+const order = {appointments:'scheduled_at',treatments:'treatment_at',operations:'scheduled_at',care_updates:'created_at'}
+const sorted = table => q => order[table] ? q.order(order[table],{ascending:false}) : q.order('full_name')
+const step = 100 // rows drawn at a time; search and totals always cover everything
+
 export default function Records({name,me,title=true,rowAction,onChanged}) {
   const {table,fields,noAdd} = pages[name]
   const [rows,setRows] = useState(null)
   const [refs,setRefs] = useState({})
   const [form,setForm] = useState({})
   const [q,setQ] = useState('')
+  const [shown,setShown] = useState(step)
   const [error,setError] = useState('')
   const [doctorId,setDoctorId] = useState('')
   const [identityError,setIdentityError] = useState('')
@@ -39,12 +45,12 @@ export default function Records({name,me,title=true,rowAction,onChanged}) {
   const canAdd=!noAdd&&(!isDoctor||table==='patients'||table==='appointments')
   const addFields=fields.filter(([key])=>!isDoctor||!['assigned_doctor_id','doctor_id'].includes(key))
   async function load() {
-    const {data,error} = await db.from(table).select()
+    const {data,error} = await all(table,'*',sorted(table))
     if (error) setError(error.message); else setRows(data)
   }
   useEffect(()=>{
     load()
-    for (const t of ['patients','doctors']) db.from(t).select('id,full_name').order('full_name').then(({data})=>setRefs(r=>({...r,[t]:data||[]})))
+    for (const t of ['patients','doctors']) all(t,'id,full_name',sorted(t)).then(({data})=>setRefs(r=>({...r,[t]:data||[]})))
     if (me?.role==='doctor') db.from('doctors').select('id').eq('profile_id',me.id).maybeSingle().then(({data,error})=>{
       if (error) setIdentityError(error.message)
       else if (!data) setIdentityError('Your login is not linked to a clinician record. Ask an administrator to link it.')
@@ -90,12 +96,13 @@ export default function Records({name,me,title=true,rowAction,onChanged}) {
     {identityError&&isDoctor&&canAdd&&<p role="alert">{identityError}</p>}
     {error && <p role="alert">{error}</p>}
     <section className="card scroll">
-      <div className="table-tools"><input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
+      <div className="table-tools"><input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>{setQ(e.target.value); setShown(step)}}/>
         {rows?.length>0&&<StatusCounts rows={rows} field={fields.find(f=>editable.includes(f[0]))}/>}</div>
       <table><thead><tr>{fields.map(f=><th key={f[0]}>{f[1]}</th>)}{rowAction&&<th>Account</th>}</tr></thead>
-      <tbody>{list?.map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]} data-label={f[1]}>{editable.includes(f[0])
+      <tbody>{list?.slice(0,shown).map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]} data-label={f[1]}>{editable.includes(f[0])
         ? <select className={'pill'+(f[0]==='is_active'&&String(r.is_active)==='false'?' inactive':tone(r[f[0]],f[0]))} value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
         : named&&f===fields[0]&&show(r,f) ? person(show(r,f)) : show(r,f)}</td>)}{rowAction&&<td data-label="Account">{rowAction(r)}</td>}</tr>)}</tbody></table>
+      {list?.length>shown&&<div className="show-more"><span>Showing {shown} of {list.length}</span><button type="button" className="secondary" onClick={()=>setShown(shown+step)}>Show more</button></div>}
       {!list ? <><p>Loading…</p>{!error&&<Skeleton/>}</> : !list.length && <Empty icon={icon}>No records found.</Empty>}
     </section>
   </>

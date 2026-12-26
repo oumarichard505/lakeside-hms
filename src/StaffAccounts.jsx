@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {db} from './supabase'
+import {db, all} from './supabase'
 import Records from './Records'
 import {Icon} from './dashboardParts'
 import {PageHero, Person} from './pageParts'
@@ -67,7 +67,7 @@ function AddEmployee({onAdded,records}) {
     {error&&<p role="alert">{error}</p>}
     {added&&<div className="staff-done" role="status"><b>Account created for {added.full_name}</b>
       <span>Email: <code>{added.email}</code></span><span>Temporary password: <code>{added.password}</code></span>
-      <small>Share these privately. The password will not be shown again.</small></div>}
+      <small>Share these privately. The password will not be shown again. They will choose their own when they first sign in.</small></div>}
   </form>
 }
 
@@ -88,7 +88,7 @@ function ResetPassword({person,onClose}) {
   return <dialog ref={dialog} className="card staff-dialog" aria-labelledby="reset-title" onClose={onClose}>
     <h2 id="reset-title">Reset password for {name}</h2>
     {done ? <div className="staff-done" role="status"><b>Password changed</b><span>New password: <code>{password}</code></span>
-      <small>Share it privately. It will not be shown again.</small><button type="button" onClick={()=>dialog.current.close()}>Done</button></div>
+      <small>Share it privately. It will not be shown again. They will choose their own when they next sign in.</small><button type="button" onClick={()=>dialog.current.close()}>Done</button></div>
     : <form onSubmit={submit}><p>Their current password will stop working.</p>
       <PasswordField value={password} onChange={setPassword}/>
       {error&&<p role="alert">{error}</p>}
@@ -168,8 +168,8 @@ export default function StaffAccounts({me}) {
   const [error,setError] = useState('')
   async function loadLinks() {
     const [r,p]=await Promise.all([
-      db.from('doctors').select('id,full_name,specialty,profile_id').order('full_name'),
-      db.from('profiles').select('id,full_name,role').eq('role','doctor').order('full_name')
+      all('doctors','id,full_name,specialty,profile_id',q=>q.order('full_name')),
+      all('profiles','id,full_name,role',q=>q.eq('role','doctor').order('full_name'))
     ])
     if (r.error||p.error) {setError((r.error||p.error).message); return null}
     setError(''); setRecords(r.data); setDoctors(p.data)

@@ -1,5 +1,5 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react'
-import {db, when} from './supabase'
+import {db, all, when} from './supabase'
 
 // Unread messages for the signed-in user, grouped by sender, newest first.
 export function useUnread(uid,active) {
@@ -9,7 +9,7 @@ export function useUnread(uid,active) {
   const refresh = useCallback(async()=>{
     if (!uid || !active) return
     const request=++latest.current
-    const {data,error}=await db.from('messages').select('id,sender_id,created_at').eq('recipient_id',uid).is('read_at',null).order('created_at',{ascending:false})
+    const {data,error}=await all('messages','id,sender_id,created_at',q=>q.eq('recipient_id',uid).is('read_at',null).order('created_at',{ascending:false}))
     if (request!==latest.current) return // a newer check has started
     setFailed(!!error)
     if (error) return

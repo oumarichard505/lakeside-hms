@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react'
-import {db, when, nice} from './supabase'
+import {db, all, when, nice} from './supabase'
 import ReportNotes from './ReportNotes'
 import {useNow, nextAppointment, Icon, Hero, StatCard, DaySchedule, AcuityRing, Feed, ShiftTimer, acuitySplit, acuityNote, visitMeter, visitNote} from './dashboardParts'
 import {PageHero, Person, Avatar, Empty, ReportCard, tone} from './pageParts'
@@ -51,16 +51,16 @@ function useDoctorIdentity(me) {
 const visit = a => ({name:a.patients?.full_name||'Patient',detail:a.reason,at:a.scheduled_at,tag:a.status})
 
 export function Analytics() {
-  const [p,,error,loaded] = useQuery(()=>db.from('patients').select('condition'))
+  const [p,,error,loaded] = useQuery(()=>all('patients','condition'))
   return <><PageHero icon="chart" eyebrow="OVERVIEW" title="Analytics" text="How your patients are doing right now."/>
     {loaded ? <div className="analytics"><AcuityRing title="Current patient analytics" patients={p} loaded/></div>
       : <section className="card"><h2>Current patient analytics</h2>{error?<LoadError errors={[error]}/>:<p>Loading…</p>}</section>}</>
 }
 
 export function Dashboard({me}) {
-  const [doctors,loadDoctors,doctorsError,doctorsLoaded] = useQuery(()=>db.from('doctors').select('id,is_active'))
-  const [patients,loadPatients,patientsError,patientsLoaded] = useQuery(()=>db.from('patients').select('id,condition'))
-  const [appts,loadAppts,apptsError,apptsLoaded] = useQuery(()=>db.from('appointments').select('*,patients(full_name)').gte('scheduled_at',today()).lt('scheduled_at',tomorrow()).order('scheduled_at'))
+  const [doctors,loadDoctors,doctorsError,doctorsLoaded] = useQuery(()=>all('doctors','id,is_active'))
+  const [patients,loadPatients,patientsError,patientsLoaded] = useQuery(()=>all('patients','id,condition'))
+  const [appts,loadAppts,apptsError,apptsLoaded] = useQuery(()=>all('appointments','*,patients(full_name)',q=>q.gte('scheduled_at',today()).lt('scheduled_at',tomorrow()).order('scheduled_at')))
   const [treat,loadTreat,treatError,treatLoaded] = useQuery(()=>db.from('treatments').select('*,patients(full_name),doctors(full_name)').order('treatment_at',{ascending:false}).limit(5))
   const [ops,loadOps,opsError,opsLoaded] = useQuery(()=>db.from('operations').select('*,patients(full_name),doctors(full_name)').gte('scheduled_at',today()).order('scheduled_at').limit(4))
   const [care,loadCare,careError,careLoaded] = useQuery(()=>db.from('care_updates').select().eq('is_done',false).order('created_at',{ascending:false}).limit(5))
@@ -117,10 +117,10 @@ export function DoctorDashboard({me,onNavigate}) {
   async function load() {
     setLoading(true); setError('')
     const results=await Promise.all([
-      db.from('patients').select('id,full_name,condition').order('full_name').limit(100),
-      db.from('appointments').select('id,reason,status,scheduled_at,patients(full_name)').gte('scheduled_at',today()).lt('scheduled_at',tomorrow()).order('scheduled_at'),
+      all('patients','id,full_name,condition',q=>q.order('full_name')),
+      all('appointments','id,reason,status,scheduled_at,patients(full_name)',q=>q.gte('scheduled_at',today()).lt('scheduled_at',tomorrow()).order('scheduled_at')),
       db.from('shift_attendance').select('id,clock_in_at,clock_out_at').order('clock_in_at',{ascending:false}).limit(1),
-      db.from('leave_requests').select('id,status,starts_on,ends_on').order('created_at',{ascending:false}).limit(5)
+      all('leave_requests','id,status')
     ])
     const failed=results.find(r=>r.error)
     if (failed) setError(failed.error.message)
@@ -223,7 +223,7 @@ export function LeaveRequests({me}) {
   const [error,setError] = useState('')
   const [busy,setBusy] = useState(false)
   async function load() {
-    const {data,error}=await db.from('leave_requests').select('id,doctor_id,starts_on,ends_on,reason,status,created_at,reviewed_at,doctors(full_name)').order('created_at',{ascending:false})
+    const {data,error}=await all('leave_requests','id,doctor_id,starts_on,ends_on,reason,status,created_at,reviewed_at,doctors(full_name)',q=>q.order('created_at',{ascending:false}))
     if (error) setError(error.message)
     else {setRows(data||[]);setError('')}
   }
@@ -269,10 +269,10 @@ export function Reports({me}) {
   async function load() {
     setError('')
     const results=await Promise.all([
-      db.from('patients').select('condition'),
-      db.from('appointments').select('status'),
-      db.from('shift_attendance').select('clock_in_at,clock_out_at'),
-      db.from('leave_requests').select('status')
+      all('patients','condition'),
+      all('appointments','status'),
+      all('shift_attendance','clock_in_at,clock_out_at'),
+      all('leave_requests','status')
     ])
     const failed=results.find(r=>r.error)
     if (failed) setError(failed.error.message)
@@ -302,8 +302,8 @@ export function DoctorAccess() {
   async function load() {
     setError('')
     const [doctorResult,profileResult]=await Promise.all([
-      db.from('doctors').select('id,full_name,specialty,profile_id').order('full_name'),
-      db.from('profiles').select('id,full_name').eq('role','doctor').order('full_name')
+      all('doctors','id,full_name,specialty,profile_id',q=>q.order('full_name')),
+      all('profiles','id,full_name',q=>q.eq('role','doctor').order('full_name'))
     ])
     if (doctorResult.error||profileResult.error) setError(doctorResult.error?.message||profileResult.error?.message)
     else {setDoctors(doctorResult.data||[]);setProfiles(profileResult.data||[])}
@@ -332,36 +332,51 @@ export function DoctorAccess() {
 }
 
 export function Messages({me,chatWith,onRead}) {
-  const [people,,peopleError,peopleLoaded] = useQuery(()=>db.from('profiles').select('id,full_name,role').neq('role','pending').neq('id',me.id))
-  const [msgs,load,msgsError] = useQuery(()=>db.from('messages').select().order('created_at'))
+  const [people,,peopleError,peopleLoaded] = useQuery(()=>all('profiles','id,full_name,role',q=>q.neq('role','pending').neq('id',me.id).order('full_name')))
+  const [unread,loadUnread,unreadError] = useQuery(()=>all('messages','id,sender_id',q=>q.eq('recipient_id',me.id).is('read_at',null)))
   const [to,setTo] = useState('')
   const [body,setBody] = useState('')
   const [error,setError] = useState('')
-  useEffect(()=>{const t=setInterval(load,5000); return ()=>clearInterval(t)},[])
-  const thread = msgs.filter(m=>m.sender_id===to||m.recipient_id===to)
+  // Only the open conversation is loaded, newest messages first in line; older ones on request.
+  const [chat,setChat] = useState({with:'',items:[],total:0})
+  const [threadError,setThreadError] = useState('')
+  const [size,setSize] = useState(100)
+  const latest = useRef(0)
+  async function loadThread() {
+    const request=++latest.current
+    if (!to) return
+    const {data,error,total}=await all('messages','*',q=>q.or(`and(sender_id.eq.${to},recipient_id.eq.${me.id}),and(sender_id.eq.${me.id},recipient_id.eq.${to})`).order('created_at',{ascending:false}),size)
+    if (request!==latest.current) return // a newer load has started
+    setThreadError(error?.message||'')
+    if (!error) setChat({with:to,items:data.reverse(),total})
+  }
+  const load = () => {loadThread(); loadUnread()}
+  const open = id => {if (id!==to) {setTo(id); setSize(100)}}
+  useEffect(()=>{loadThread(); const t=setInterval(load,5000); return ()=>{latest.current++; clearInterval(t)}},[to,size])
+  const thread = chat.with===to?chat.items:[]
   const partner = people.find(p=>p.id===to)
-  useEffect(()=>{if (chatWith) setTo(chatWith.id)},[chatWith])
+  useEffect(()=>{if (chatWith) open(chatWith.id)},[chatWith])
   // Mark the open conversation as read, including messages that arrive while it is open.
   const marked = useRef(new Set())
   useEffect(()=>{
-    const fresh=msgs.filter(m=>m.sender_id===to&&m.recipient_id===me.id&&!m.read_at&&!marked.current.has(m.id)).map(m=>m.id)
+    const fresh=thread.filter(m=>m.sender_id===to&&m.recipient_id===me.id&&!m.read_at&&!marked.current.has(m.id)).map(m=>m.id)
     if (!to || !fresh.length || document.hidden) return
     fresh.forEach(id=>marked.current.add(id)) // try each message once
     db.from('messages').update({read_at:new Date().toISOString()}).eq('sender_id',to).eq('recipient_id',me.id).is('read_at',null).then(({error})=>{
       if (error) fresh.forEach(id=>marked.current.delete(id))
       else {load(); onRead?.()}
     })
-  },[msgs,to])
+  },[chat,to])
   async function send(e) {
     e.preventDefault()
     const {error} = await db.from('messages').insert({recipient_id:to,body})
     setError(error?.message||''); if (!error) {setBody(''); load()}
   }
-  return <><PageHero icon="message" eyebrow="WORKSPACE" title="Messages" text="Private conversations with your colleagues."/><LoadError errors={[peopleError,msgsError]}/><div className="chat">
-    <section className="card">{people.map(p=>{const n=msgs.filter(m=>m.sender_id===p.id&&m.recipient_id===me.id&&!m.read_at).length
-      return <button key={p.id} className={'contact'+(to===p.id?' on':'')} onClick={()=>setTo(p.id)}><Avatar name={p.full_name||p.role}/><span>{p.full_name||p.role}<small>{p.role}</small></span>{n>0&&<span className="contact-new">{n} new</span>}</button>})}
+  return <><PageHero icon="message" eyebrow="WORKSPACE" title="Messages" text="Private conversations with your colleagues."/><LoadError errors={[peopleError,unreadError,threadError]}/><div className="chat">
+    <section className="card">{people.map(p=>{const n=unread.filter(m=>m.sender_id===p.id).length
+      return <button key={p.id} className={'contact'+(to===p.id?' on':'')} onClick={()=>open(p.id)}><Avatar name={p.full_name||p.role}/><span>{p.full_name||p.role}<small>{p.role}</small></span>{n>0&&<span className="contact-new">{n} new</span>}</button>})}
       {peopleLoaded && !people.length && <p>No other approved staff yet.</p>}</section>
-    <section className="card">{to ? <>{partner&&<div className="chat-with"><Person name={partner.full_name||partner.role}><small>{partner.role}</small></Person></div>}{thread.map(m=><p key={m.id} className={'msg '+(m.sender_id===me.id?'mine':'')}>{m.body}<small>{when(m.created_at)}</small></p>)}
+    <section className="card">{to ? <>{partner&&<div className="chat-with"><Person name={partner.full_name||partner.role}><small>{partner.role}</small></Person></div>}{thread.length>0&&chat.total>thread.length&&<div className="show-more"><button type="button" className="secondary" onClick={()=>setSize(size+100)}>Show earlier messages</button></div>}{thread.map(m=><p key={m.id} className={'msg '+(m.sender_id===me.id?'mine':'')}>{m.body}<small>{when(m.created_at)}</small></p>)}
       <form onSubmit={send}><input aria-label="Message" placeholder="Write a message" required maxLength="4000" value={body} onChange={e=>setBody(e.target.value)}/><button>Send</button></form></> : <Empty icon="message">Choose a colleague to start.</Empty>}
       {error && <p role="alert">{error}</p>}</section>
   </div></>
