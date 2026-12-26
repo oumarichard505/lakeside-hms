@@ -77,7 +77,7 @@ export default function Records({name,me}) {
     <section className="card scroll">
       <input placeholder={'Search '+name.toLowerCase()} value={q} onChange={e=>setQ(e.target.value)}/>
       <table><thead><tr>{fields.map(f=><th key={f[0]}>{f[1]}</th>)}</tr></thead>
-      <tbody>{list?.map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]}>{editable.includes(f[0])
+      <tbody>{list?.map(r=><tr key={r.id}>{fields.map(f=><td key={f[0]} data-label={f[1]}>{editable.includes(f[0])
         ? <select className="pill" value={String(r[f[0]])} onChange={e=>change(r.id,f[0],e.target.value)}>{f[2].map(o=><option key={o} value={o}>{nice(o)}</option>)}</select>
         : show(r,f)}</td>)}</tr>)}</tbody></table>
       {!list ? <p>Loading…</p> : !list.length && <p>No records found.</p>}
