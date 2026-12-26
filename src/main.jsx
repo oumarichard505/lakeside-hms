@@ -5,6 +5,7 @@ import {Dashboard, DoctorDashboard, Analytics, Messages, Attendance, LeaveReques
 import Records from './Records'
 import StaffAccounts from './StaffAccounts'
 import {useUnread, MessageBell} from './Notifications'
+import {Logo, LogoMark} from './Logo'
 import './styles.css'
 
 function Login() {
@@ -21,7 +22,7 @@ function Login() {
     else if (signup && !data.session) setNote('Check your email to confirm your account, then sign in.')
   }
   return <form className="card login" onSubmit={submit}>
-    <h1 className="sidebar-brand login-brand"><span className="brand-mark">✚</span><span>Lakeside<small>HEALTHCARE</small></span></h1>
+    <h1 className="sidebar-brand login-brand"><Logo/></h1>
     {signup && <input placeholder="Full name" required value={f.name} onChange={set('name')}/>}
     <input type="email" placeholder="Email" required value={f.email} onChange={set('email')}/>
     <input type="password" placeholder="Password" minLength="8" required value={f.password} onChange={set('password')}/>
@@ -57,9 +58,9 @@ function App() {
   const unread = useUnread(uid,!!me?.role && me.role!=='pending')
   if (session === undefined) return null
   if (!session) return <Login/>
-  if (!me) return <p className="login">Loading…</p>
+  if (!me) return <div className="login loading-brand"><LogoMark/><p>Loading…</p></div>
   const out = <button className="link" aria-label="Sign out" title="Sign out" onClick={()=>db.auth.signOut()}>Sign out</button>
-  if (me.error || me.role==='pending') return <div className="card login"><h2>{me.error?'Could not load your account':'Waiting for approval'}</h2><p>{me.error || 'An administrator needs to approve your account before you can see hospital records.'}</p>{out}</div>
+  if (me.error || me.role==='pending') return <div className="card login"><div className="sidebar-brand login-brand"><Logo/></div><h2>{me.error?'Could not load your account':'Waiting for approval'}</h2><p>{me.error || 'An administrator needs to approve your account before you can see hospital records.'}</p>{out}</div>
   const sections = me.role==='doctor' ? [
     {label:'My workspace',pages:['Dashboard','Patients','Appointments']},
     {label:'My work',pages:['Attendance','Leave','Reports']},
@@ -78,7 +79,7 @@ function App() {
       <div className="sidebar-backdrop" onClick={closeMenu}/>
       <aside className="sidebar" id="app-sidebar">
         <div className="sidebar-head">
-          <div className="sidebar-brand"><span className="brand-mark">✚</span><span className="brand-copy">Lakeside<small>HEALTHCARE</small></span></div>
+          <div className="sidebar-brand"><Logo onDark/></div>
           <button className="sidebar-toggle" aria-label={sidebarCollapsed?'Expand navigation':'Collapse navigation'} title={sidebarCollapsed?'Expand navigation':'Collapse navigation'} aria-expanded={!sidebarCollapsed} onClick={()=>setSidebarCollapsed(!sidebarCollapsed)}>{sidebarCollapsed?'›':'‹'}</button>
           <button className="sidebar-toggle sidebar-close" ref={closeButton} aria-label="Close menu" onClick={closeMenu}>×</button>
         </div>
@@ -98,7 +99,8 @@ function App() {
         </div>
       </aside>
       <div className="workspace">
-        <header className="topbar"><button className="menu-button" ref={menuButton} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={()=>setMenuOpen(true)}>☰</button><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><div className="topbar-end"><span className="live-status"><i/>Workspace live</span><MessageBell unread={unread} onOpen={id=>{setChatWith(id?{id}:null); setPage('Messages')}}/></div></header>
+        <header className="topbar"><button className="menu-button" ref={menuButton} aria-label="Open menu" aria-expanded={menuOpen} aria-controls="app-sidebar" onClick={()=>setMenuOpen(true)}>☰</button><LogoMark/><div><span className="eyebrow">LAKESIDE HEALTHCARE</span><strong>{page}</strong></div><div className="topbar-end"><span className="live-status"><i/>Workspace live</span><MessageBell unread={unread} onOpen={id=>{setChatWith(id?{id}:null); setPage('Messages')}}/></div></header>
+        <div className="sidebar-brand print-brand"><Logo/></div>
         <main>
           {page==='Dashboard' ? me.role==='doctor' ? <DoctorDashboard me={me} onNavigate={setPage}/> : <Dashboard me={me}/>
             : <div className="page-view" key={page}>{page==='Analytics' ? <Analytics/>

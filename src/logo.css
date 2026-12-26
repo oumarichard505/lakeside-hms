@@ -1,0 +1,18 @@
+.logo-mark{display:block;flex:none;width:40px;height:40px}
+.sidebar-brand .brand-copy{font-size:1.28rem;font-weight:600;letter-spacing:-.025em;line-height:1.1}
+.sidebar-brand .brand-copy small{margin-top:5px;opacity:1;font-size:.56rem;font-weight:600;letter-spacing:.27em;line-height:1}
+.sidebar .sidebar-brand{padding-left:6px;color:#fff}
+.sidebar .brand-copy small{color:#8fd3ca}
+.sidebar-brand.login-brand{gap:14px;margin-bottom:14px}
+.login-brand .logo-mark{width:54px;height:54px}
+.login-brand .brand-copy{font-size:1.7rem}
+.login-brand .brand-copy small{margin-top:7px;font-size:.68rem;color:#3f7774}
+.topbar>.logo-mark{display:none;width:32px;height:32px}
+.loading-brand{justify-items:center;border:0;background:none;box-shadow:none}
+.loading-brand .logo-mark{width:56px;height:56px}
+.loading-brand p{margin:0}
+.sidebar-brand.print-brand{display:none}
+@media(min-width:901px){.sidebar-collapsed .sidebar .sidebar-brand{padding-left:0}}
+@media(max-width:900px){.topbar>.logo-mark{display:block;margin-right:-4px}}
+@media(max-width:400px){.topbar{gap:10px}.topbar .eyebrow{white-space:nowrap;letter-spacing:.06em}}
+@media print{.workspace .sidebar-brand.print-brand{display:flex;justify-content:flex-start;padding:0 0 20px;color:#0d2b30}.workspace .sidebar-brand.print-brand .brand-copy{display:block}.print-brand .brand-copy small{color:#3f7774}.logo-mark{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
