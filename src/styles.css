@@ -131,6 +131,21 @@ li i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:
 .row>div{min-width:0;overflow-wrap:anywhere}
 .row .pill{flex:none}
 .menu-button,.sidebar-close,.sidebar-backdrop{display:none}
+.topbar>.topbar-end{display:flex;align-items:center;gap:16px}
+.notify{position:relative}
+.bell{position:relative;display:grid;place-items:center;width:44px;height:44px;padding:0;background:#fff;color:#315e5b;border-color:#dbe8e7}
+.bell-count{position:absolute;top:-6px;right:-6px;min-width:21px;height:21px;padding:0 5px;border-radius:11px;border:2px solid #fff;background:#c0392f;color:#fff;font-size:.66rem;font-weight:700;line-height:17px;text-align:center}
+.notify-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:4;width:min(320px,calc(100vw - 32px));max-height:min(420px,calc(100vh - 100px));overflow-y:auto;display:grid;gap:8px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:0 16px 40px #173c3c26}
+.notify-panel p{margin:0;color:var(--muted)}
+.notify-panel p[role=alert]{color:#a32020}
+.notify-item{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;text-align:left;background:#f8fafa;color:var(--ink);border-color:#edf1f1}
+.notify-item>span:first-child{min-width:0;overflow-wrap:anywhere}
+.notify-count{flex:none;min-width:24px;padding:2px 7px;border-radius:12px;background:#c0392f;color:#fff;font-size:.72rem;font-weight:700;text-align:center}
+.setup-card{margin-bottom:16px;border-color:#f0d9a8;background:#fffaf0}
+.setup-card>p{margin:6px 0 12px}
+.dialog-form{display:grid;gap:12px;margin-top:10px}
+.dialog-form p{margin:0}
+.dialog-form .dialog-actions{margin-top:6px}
 [role=alert]{color:#a32020}
 .secondary{background:#fff;color:#315e5b;border-color:#dbe8e7}
 .row-action{padding:5px 11px;font-size:.75rem}
@@ -143,7 +158,7 @@ li i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:
 .staff-form>p{margin:0}
 .staff-submit{justify-self:start;min-height:44px}
 .staff-form label,.staff-dialog label{display:grid;align-content:start;gap:6px;color:#526668;font-size:.75rem}
-.staff-form input,.staff-form select,.staff-dialog input{width:100%;min-width:0}
+.staff-form input,.staff-form select,.staff-dialog input,.staff-dialog select{width:100%;min-width:0}
 .password-field{display:flex;gap:8px}
 .password-field button{flex:none}
 .staff-done{display:grid;gap:5px;background:#e7f5f2;border-radius:10px;padding:14px;overflow-wrap:anywhere}
@@ -187,7 +202,7 @@ li i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:
   .sidebar-footer .link{width:44px;height:44px}
   .workspace{margin-left:0}
   .topbar{position:sticky;top:0;z-index:3;height:64px;gap:14px;justify-content:flex-start}
-  .topbar .live-status{margin-left:auto}
+  .topbar-end{margin-left:auto}
   .menu-button{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;padding:0;font-size:1.2rem;background:#fff;color:#315e5b;border-color:#dbe8e7}
   /* 16px stops iOS zooming in when a field is focused */
   input,select,textarea,.leave-form textarea{font-size:16px}
@@ -195,6 +210,7 @@ li i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:
 /* Phones */
 @media(max-width:700px){
   .topbar{height:60px;padding:0 16px}
+  .topbar .live-status{display:none}
   main{padding:20px 16px 36px}
   .dashboard-grid,.report-grid,.leave-form,.chat{grid-template-columns:minmax(0,1fr)}
   .stats{grid-template-columns:1fr;gap:12px}

@@ -15,7 +15,7 @@ export const pages = {
 }
 const editable = ['status','condition','is_done','is_active','role']
 
-export default function Records({name,me,title=true,rowAction}) {
+export default function Records({name,me,title=true,rowAction,onChanged}) {
   const {table,fields,noAdd} = pages[name]
   const [rows,setRows] = useState(null)
   const [refs,setRefs] = useState({})
@@ -60,6 +60,7 @@ export default function Records({name,me,title=true,rowAction}) {
     setError('')
     const {data,error} = await db.from(table).update({[k]:value}).eq('id',id).select()
     if (error || !data.length) setError(error?.message || 'Your role cannot change this record.')
+    else onChanged?.(data[0],k)
     load()
   }
   const input = ([k,label,type]) => {

@@ -35,7 +35,7 @@ export function fakeSupabase({trigger=true}={}) {
       const table=path.slice(9)
       if (db.fail[`${method} ${table}`]) return json(400,{message:db.fail[`${method} ${table}`]})
       const filters=[...url.searchParams].filter(([k])=>!['select','order','limit','columns'].includes(k))
-      const match=row=>filters.every(([k,v])=>v.startsWith('eq.')?String(row[k])===v.slice(3):v==='is.null'?row[k]==null:v.startsWith('neq.')?String(row[k])!==v.slice(4):true)
+      const match=row=>filters.every(([k,v])=>v.startsWith('eq.')?String(row[k])===v.slice(3):v==='is.null'?row[k]==null:v.startsWith('in.(')?v.slice(4,-1).split(',').includes(String(row[k])):v.startsWith('neq.')?String(row[k])!==v.slice(4):true)
       if (method==='POST') {const row={id:randomUUID(),...body}; (db[table]??=[]).push(row); return json(201,[row])}
       const rows=(db[table]||[]).filter(match)
       if (method==='PATCH') rows.forEach(r=>Object.assign(r,body))
