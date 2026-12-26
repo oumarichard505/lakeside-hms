@@ -1,5 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react'
 import {db, when, nice} from './supabase'
+import ReportNotes from './ReportNotes'
 
 function useQuery(build) {
   const [data,setData] = useState([])
@@ -311,6 +312,7 @@ export function Reports({me}) {
       <section className="card"><h2>Shift attendance</h2><strong className="report-total">{report.shifts.length}</strong><small>{hours.toFixed(1)} recorded hours</small><div className="report-line"><span>Open shifts</span><b>{report.shifts.filter(s=>!s.clock_out_at).length}</b></div></section>
       <section className="card"><h2>Leave requests</h2><strong className="report-total">{report.leaves.length}</strong><small>Accessible requests</small>{Object.entries(counts(report.leaves,'status')).map(([status,count])=><div className="report-line" key={status}><span>{nice(status)}</span><b>{count}</b></div>)}</section>
     </div>}
+    <ReportNotes me={me}/>
   </>
 }
 
