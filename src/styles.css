@@ -134,6 +134,10 @@ li i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:
 [role=alert]{color:#a32020}
 .secondary{background:#fff;color:#315e5b;border-color:#dbe8e7}
 .row-action{padding:5px 11px;font-size:.75rem}
+.row-actions{display:flex;flex-wrap:wrap;gap:6px}
+.delete-action{color:#a94742;border-color:#f0c8c5}
+.danger{background:#b3403a;border-color:#b3403a}
+.danger:disabled{cursor:not-allowed}
 .staff-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:14px;margin-bottom:16px}
 .staff-form>h2,.staff-form>p,.staff-done,.staff-submit{grid-column:1/-1}
 .staff-form>p{margin:0}

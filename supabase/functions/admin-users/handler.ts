@@ -1,4 +1,4 @@
-// Admin-only account management: create employee accounts and reset passwords.
+// Admin-only account management: create and delete employee accounts, and reset passwords.
 // `admin` is a Supabase client that bypasses RLS, so every request must pass the role check below.
 const roles = ['admin','doctor','nurse','receptionist']
 const uuid = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -41,7 +41,7 @@ async function saveRecords(admin: any, id: string, full_name: string, role: stri
   }
   if (role!=='doctor') return
   if (doctorId) {
-    const linked = await admin.from('doctors').update({profile_id:id}).eq('id',doctorId).is('profile_id',null).select('id')
+    const linked = await admin.from('doctors').update({profile_id:id,is_active:true}).eq('id',doctorId).is('profile_id',null).select('id')
     if (linked.error) throw linked.error
     if (!linked.data.length) throw new Refused(409,'That clinician record is already linked to another account.')
   } else {
@@ -88,6 +88,33 @@ async function resetPassword(admin: any, body: any) {
   return {id,full_name:profile.full_name}
 }
 
+async function deleteEmployee(admin: any, body: any, actor: string) {
+  const id = text(body.user_id)
+  if (!uuid.test(id)) throw new Refused(400,'Choose an employee.')
+  // The caller is an admin, so blocking self-deletion also keeps at least one admin.
+  if (id===actor) throw new Refused(400,'You cannot delete your own account.')
+  const {data:profile,error:profileError} = await admin.from('profiles').select('id,full_name').eq('id',id).maybeSingle()
+  if (profileError) throw profileError
+  if (!profile) throw new Refused(404,'That employee no longer exists.')
+  const {data:doctor,error:doctorError} = await admin.from('doctors').select('id').eq('profile_id',id).maybeSingle()
+  if (doctorError) throw doctorError
+
+  const {error} = await admin.auth.admin.deleteUser(id)
+  if (error) {
+    console.error(error.message)
+    throw new Refused(409,'This account could not be deleted. Other records, such as messages, may still depend on it. Nothing was changed.')
+  }
+  // Patients and appointments refer to the clinician record, so keep it but mark it inactive.
+  const cleanup = [await admin.from('profiles').delete().eq('id',id)]
+  if (doctor) cleanup.push(await admin.from('doctors').update({profile_id:null,is_active:false}).eq('id',doctor.id))
+  const failed = cleanup.find(r=>r.error)
+  if (failed) {
+    console.error(failed.error.message)
+    throw new Refused(500,'The login was deleted, but some staff details could not be updated. Check the Staff and Doctors pages.')
+  }
+  return {id,full_name:profile.full_name,doctor_kept:!!doctor}
+}
+
 export function createHandler(admin: any) {
   return async (req: Request): Promise<Response> => {
     const reply = (status: number, body: unknown) => Response.json(body,{status,headers:cors})
@@ -100,6 +127,7 @@ export function createHandler(admin: any) {
       let result
       if (body.action==='create') result = await createEmployee(admin,body)
       else if (body.action==='reset_password') result = await resetPassword(admin,body)
+      else if (body.action==='delete') result = await deleteEmployee(admin,body,actor)
       else throw new Refused(400,'Unknown action.')
       console.log(JSON.stringify({action:body.action,actor,target:result.id})) // kept in the function logs; never includes passwords
       return reply(200,result)

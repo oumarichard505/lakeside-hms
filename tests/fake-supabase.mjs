@@ -27,7 +27,8 @@ export function fakeSupabase({trigger=true}={}) {
       if (method==='PUT') {Object.assign(user,body); return json(200,{id})}
       if (method==='DELETE') {
         if (db.fail.deleteUser) return json(500,{message:'delete failed'})
-        db.users=db.users.filter(u=>u.id!==id); db.profiles=db.profiles.filter(p=>p.id!==id); return json(200,{})
+        db.users=db.users.filter(u=>u.id!==id); if (!db.fail.cascade) db.profiles=db.profiles.filter(p=>p.id!==id)
+        db.doctors.forEach(d=>{if (d.profile_id===id) d.profile_id=null}); return json(200,{})
       }
     }
     if (path.startsWith('/rest/v1/')) {
@@ -38,6 +39,7 @@ export function fakeSupabase({trigger=true}={}) {
       if (method==='POST') {const row={id:randomUUID(),...body}; (db[table]??=[]).push(row); return json(201,[row])}
       const rows=(db[table]||[]).filter(match)
       if (method==='PATCH') rows.forEach(r=>Object.assign(r,body))
+      if (method==='DELETE') db[table]=(db[table]||[]).filter(r=>!match(r))
       if (headers.get('accept')?.includes('pgrst.object')) return rows.length===1?json(200,rows[0]):json(406,{code:'PGRST116',details:`The result contains ${rows.length} rows`,message:'not one row'})
       return json(200,rows)
     }

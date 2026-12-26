@@ -34,7 +34,7 @@ function PasswordField({value,onChange}) {
   </span></label>
 }
 
-function AddEmployee({onAdded}) {
+function AddEmployee({onAdded,version}) {
   const [form,setForm] = useState(empty)
   const [doctors,setDoctors] = useState([])
   const [busy,setBusy] = useState(false)
@@ -44,13 +44,13 @@ function AddEmployee({onAdded}) {
   const loadDoctors = () => db.from('doctors').select('id,full_name,specialty').is('profile_id',null).order('full_name').then(({data,error})=>{
     if (error) setError(error.message); else setDoctors(data||[])
   })
-  useEffect(()=>{loadDoctors()},[])
+  useEffect(()=>{loadDoctors()},[version])
   async function submit(e) {
     e.preventDefault(); setError(''); setAdded(null); setBusy(true)
     const {data,error}=await callAccounts({action:'create',...form})
     setBusy(false)
     if (error) return setError(error)
-    setAdded({...data,password:form.password}); setForm(empty); loadDoctors(); onAdded()
+    setAdded({...data,password:form.password}); setForm(empty); onAdded()
   }
   return <form className="card staff-form" onSubmit={submit}>
     <h2>Add an employee</h2>
@@ -96,13 +96,44 @@ function ResetPassword({person,onClose}) {
   </dialog>
 }
 
+function DeleteAccount({person,onClose,onDeleted}) {
+  const dialog = useRef(null)
+  const [typed,setTyped] = useState('')
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  useEffect(()=>{dialog.current.showModal()},[])
+  async function submit(e) {
+    e.preventDefault(); setError(''); setBusy(true)
+    const {error}=await callAccounts({action:'delete',user_id:person.id})
+    setBusy(false)
+    if (error) return setError(error)
+    onDeleted(); dialog.current.close()
+  }
+  return <dialog ref={dialog} className="card staff-dialog" aria-labelledby="delete-title" onClose={onClose}>
+    <h2 id="delete-title">Delete {person.full_name||'this employee'}’s account?</h2>
+    <form onSubmit={submit}>
+      <p>They will no longer be able to sign in, and their messages may be deleted too. This cannot be undone.</p>
+      {person.role==='doctor'&&<p>Their clinician record, patients and appointments are kept, and the doctor is marked inactive.</p>}
+      <label>Type DELETE to confirm<input required autoComplete="off" value={typed} onChange={e=>setTyped(e.target.value)}/></label>
+      {error&&<p role="alert">{error}</p>}
+      <div className="dialog-actions"><button type="button" className="secondary" onClick={()=>dialog.current.close()}>Cancel</button><button className="danger" disabled={busy||typed.trim().toUpperCase()!=='DELETE'}>{busy?'Deleting…':'Delete account'}</button></div>
+    </form>
+  </dialog>
+}
+
 export default function StaffAccounts({me}) {
   const [version,setVersion] = useState(0)
   const [person,setPerson] = useState(null)
+  const [removing,setRemoving] = useState(null)
+  const reload = () => setVersion(v=>v+1)
   return <>
     <h1>Staff</h1>
-    <AddEmployee onAdded={()=>setVersion(v=>v+1)}/>
-    <Records key={version} name="Staff" me={me} title={false} rowAction={r=><button className="secondary row-action" onClick={()=>setPerson(r)}>Reset password</button>}/>
+    <AddEmployee onAdded={reload} version={version}/>
+    <Records key={version} name="Staff" me={me} title={false} rowAction={r=><div className="row-actions">
+      <button className="secondary row-action" onClick={()=>setPerson(r)}>Reset password</button>
+      {r.id!==me.id&&<button className="secondary row-action delete-action" onClick={()=>setRemoving(r)}>Delete</button>}
+    </div>}/>
     {person&&<ResetPassword person={person} onClose={()=>setPerson(null)}/>}
+    {removing&&<DeleteAccount person={removing} onClose={()=>setRemoving(null)} onDeleted={reload}/>}
   </>
 }

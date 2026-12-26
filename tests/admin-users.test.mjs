@@ -24,6 +24,7 @@ test('only a signed-in admin can create accounts or reset passwords',async()=>{
     const id=db.addUser(role)
     assert.equal((await call(nurse,id)).status,403)
     assert.equal((await call({action:'reset_password',user_id:target,password:'hacked-pass'},id)).status,403)
+    assert.equal((await call({action:'delete',user_id:target},id)).status,403)
   }
   assert.equal((await call(nurse,null)).status,401)
   assert.equal((await call(nurse,'not-a-user')).status,401)
@@ -64,7 +65,7 @@ test('rejects bad input and duplicate emails',async()=>{
   const {db,call}=setup(), users=db.users.length
   for (const bad of [{email:'nope'},{full_name:' '},{role:'pending'},{role:'owner'},{password:'short'},{password:'x'.repeat(73)},{role:'doctor',specialty:''},{role:'doctor',doctor_id:'x'}])
     assert.equal((await call({...nurse,...bad})).status,400,JSON.stringify(bad))
-  assert.equal((await call({action:'delete'})).status,400); assert.equal((await call(null)).status,400)
+  assert.equal((await call({action:'other'})).status,400); assert.equal((await call(null)).status,400)
   assert.equal(db.users.length,users)
   await call(nurse)
   const again=await call(nurse); assert.equal(again.status,409); assert.match(again.error,/already exists/)
@@ -76,6 +77,27 @@ test('resets only the chosen employee’s password',async()=>{
   assert.equal(db.users.find(u=>u.id===id).password,'brand-new-1'); assert.equal(db.users.find(u=>u.id===adminId).password,'original-pass')
   assert.equal((await call({action:'reset_password',user_id:id,password:'short'})).status,400)
   assert.equal((await call({action:'reset_password',user_id:'11111111-1111-4111-8111-111111111111',password:'brand-new-1'})).status,404)
+})
+test('deletes the login and profile but keeps the doctor’s record as inactive',async()=>{
+  for (const noCascade of [false,true]) {
+    const {db,call}=setup(), other=db.addUser('nurse'), {id}=await call(doctor)
+    db.fail.cascade=noCascade
+    const r=await call({action:'delete',user_id:id})
+    assert.equal(r.status,200); assert.equal(r.doctor_kept,true)
+    assert.ok(!db.users.some(u=>u.id===id)); assert.ok(!db.profiles.some(p=>p.id===id)); assert.ok(db.users.some(u=>u.id===other))
+    assert.equal(db.doctors.length,1); assert.equal(db.doctors[0].is_active,false); assert.equal(db.doctors[0].profile_id,null)
+    assert.equal((await call({action:'delete',user_id:id})).status,404)
+    const back=await call({...doctor,doctor_id:db.doctors[0].id}) // returning doctor
+    assert.equal(back.status,200); assert.equal(db.doctors[0].is_active,true)
+  }
+})
+test('an admin cannot delete their own account, and a blocked delete changes nothing',async()=>{
+  const {db,adminId,call}=setup(), {id}=await call(doctor), users=db.users.length
+  assert.equal((await call({action:'delete',user_id:adminId})).status,400)
+  assert.equal((await call({action:'delete',user_id:'x'})).status,400)
+  db.fail.deleteUser=true
+  assert.equal((await call({action:'delete',user_id:id})).status,409)
+  assert.equal(db.users.length,users); assert.equal(db.doctors[0].profile_id,id); assert.equal(db.doctors[0].is_active,true)
 })
 test('answers the browser preflight request',async()=>{
   const res=await setup().handler(new Request('http://fake.test/fn',{method:'OPTIONS'}))
