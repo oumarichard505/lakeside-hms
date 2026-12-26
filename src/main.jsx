@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client'
 import {db} from './supabase'
 import {Dashboard, DoctorDashboard, Analytics, Messages, Attendance, LeaveRequests, Reports, DoctorAccess} from './pages'
 import Records from './Records'
+import StaffAccounts from './StaffAccounts'
 import './styles.css'
 
 function Login() {
@@ -103,6 +104,7 @@ function App() {
             : page==='Leave' ? <LeaveRequests me={me}/>
             : page==='Reports' ? <Reports me={me}/>
             : page==='Doctor access' ? <DoctorAccess/>
+            : page==='Staff' && me.role==='admin' ? <StaffAccounts me={me}/>
             : <Records key={page} name={page} me={me}/>}
         </main>
       </div>
