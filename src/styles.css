@@ -15,7 +15,6 @@ button:disabled{cursor:wait;opacity:.7}
 .sidebar-brand{display:flex;align-items:center;gap:11px;padding:0 10px 33px;font-size:1.14rem;font-weight:700;letter-spacing:-.03em}
 .login-brand{justify-content:center;padding:0;margin:0 0 8px;color:var(--ink)}
 .sidebar-brand small{display:block;color:#91aaa9;font-size:.58rem;letter-spacing:.17em;font-weight:600}
-.brand-mark{width:35px;height:35px;border-radius:12px;background:#27a49a;color:#fff;display:grid;place-items:center;font-size:1.3rem}
 .sidebar-toggle{width:29px;height:29px;flex:0 0 29px;padding:0;border:1px solid #ffffff24;border-radius:9px;background:#ffffff0d;color:#d4e7e5;font-size:1.35rem;line-height:1}
 .sidebar-toggle:hover:not(:disabled){background:#ffffff1a;box-shadow:none;transform:none}
 .sidebar-caption,.nav-section-label{color:#779495;font-size:.62rem;font-weight:700;letter-spacing:.14em}

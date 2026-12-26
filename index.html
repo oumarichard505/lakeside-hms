@@ -1,1 +1,43 @@
-<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lakeside Healthcare</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lakeside Healthcare</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+/* Opening screen: kept here so it shows before the app has loaded */
+#splash{position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;padding:24px;background:radial-gradient(80% 90% at 100% 0,#1c8f86 0,#1c8f8600 60%),linear-gradient(125deg,#0d2b30,#114a4c);color:#fff;font-family:Figtree,system-ui,sans-serif;text-align:center;transition:opacity .4s ease,visibility 0s .4s}
+#splash.done{opacity:0;visibility:hidden}
+#splash svg{width:clamp(96px,26vw,132px);height:auto;overflow:visible;filter:drop-shadow(0 18px 34px #04161880)}
+#splash b{margin-top:26px;font-size:clamp(2.1rem,9vw,3.1rem);font-weight:600;letter-spacing:-.035em;line-height:1}
+#splash small{margin:14px -.42em 0 0;font-size:clamp(.72rem,3vw,.92rem);font-weight:600;letter-spacing:.42em;color:#9be0d7}
+#splash i{width:132px;height:2px;margin-top:34px;border-radius:2px;background:#ffffff24;overflow:hidden}
+#splash i::after{content:"";display:block;height:100%;background:#7fe9da;transform-origin:left;animation:s-line 2.1s .1s cubic-bezier(.5,0,.2,1) both}
+#splash .sky{animation:s-drop .8s cubic-bezier(.2,.8,.2,1) both}
+#splash .lake{animation:s-rise .9s .3s cubic-bezier(.2,.8,.2,1) both}
+#splash .deep{animation:s-rise .9s .45s cubic-bezier(.2,.8,.2,1) both}
+#splash b{animation:s-text .7s .6s ease-out both}
+#splash small{animation:s-text .7s .8s ease-out both}
+@keyframes s-drop{from{opacity:0;transform:translateY(-14px)}}
+@keyframes s-rise{from{opacity:0;transform:translateY(24px)}}
+@keyframes s-text{from{opacity:0;transform:translateY(10px)}}
+@keyframes s-line{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){#splash *,#splash i::after{animation:none!important}}
+@media print{#splash{display:none}}
+</style>
+</head>
+<body>
+<div id="splash" role="img" aria-label="Lakeside Healthcare">
+<svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="s-c"><path d="M21 4h6a5 5 0 0 1 5 5v7h7a5 5 0 0 1 5 5v6a5 5 0 0 1-5 5h-7v7a5 5 0 0 1-5 5h-6a5 5 0 0 1-5-5v-7H9a5 5 0 0 1-5-5v-6a5 5 0 0 1 5-5h7V9a5 5 0 0 1 5-5Z"/></clipPath><linearGradient id="s-s" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d3f3ee"/></linearGradient><linearGradient id="s-l"><stop stop-color="#7fe9da"/><stop offset="1" stop-color="#2fb9ac"/></linearGradient></defs><g clip-path="url(#s-c)"><path class="sky" fill="url(#s-s)" d="M0 0H48V21.5C40 27 33 27 24 23.5S8 19.5 0 24.5Z"/><path class="lake" fill="url(#s-l)" d="M0 27.3C8 22.3 15 22.8 24 26.3S40 29.8 48 24.3V35.4C40 38 33 37.4 24 35.5S8 33 0 35Z"/><g opacity=".72"><path class="deep" fill="url(#s-l)" d="M0 37.6C8 35.6 15 36.2 24 38.1S40 40.6 48 38V48H0Z"/></g></g></svg>
+<b>Lakeside</b><small>HEALTHCARE</small><i></i>
+</div>
+<script>
+// Shown for about 2.5 seconds, then fades. Runs on its own so it can never get stuck.
+setTimeout(function(){var s=document.getElementById('splash');s.className='done';setTimeout(function(){s.remove()},450)},2400)
+</script>
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
+</body>
+</html>
