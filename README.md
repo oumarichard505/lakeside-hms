@@ -7,4 +7,11 @@ React + Vite + Supabase.
 
 New accounts are `pending` until an admin approves them on the Staff page.
 
+Admins can also create and delete employee accounts and reset passwords on the Staff page. Deleting a doctor’s account keeps their clinician record and marks it inactive. This uses the `admin-users` Edge Function, which must be deployed once (and again after changing it):
+
+    npx supabase login
+    npx supabase functions deploy admin-users --use-api --project-ref YOUR_PROJECT_REF
+
+Test the function with `node --test tests/`.
+
 Apply the SQL files in `supabase/migrations` to your Supabase project before using doctor attendance, leave requests, and role-based patient access. After approving a doctor account on the Staff page, an admin must link it to its clinician record from **Doctor access**.
