@@ -60,7 +60,7 @@ async function createEmployee(admin: any, body: any) {
   if (role==='doctor' && !doctorId && !specialty) throw new Refused(400,'Enter the doctor’s specialty.')
   const password = checkPassword(body.password)
 
-  const {data,error} = await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name}})
+  const {data,error} = await admin.auth.admin.createUser({email,password,email_confirm:true,user_metadata:{full_name,must_change_password:true}})
   if (error) throw new Refused(error.code==='email_exists'?409:400, error.code==='email_exists'?'An account with this email already exists.':error.message)
   const id = data.user.id
   try {
@@ -76,14 +76,15 @@ async function createEmployee(admin: any, body: any) {
   return {id,email,full_name,role}
 }
 
-async function resetPassword(admin: any, body: any) {
+async function resetPassword(admin: any, body: any, actor: string) {
   const id = text(body.user_id)
   if (!uuid.test(id)) throw new Refused(400,'Choose an employee.')
   const password = checkPassword(body.password)
   const {data:profile,error:profileError} = await admin.from('profiles').select('id,full_name').eq('id',id).maybeSingle()
   if (profileError) throw profileError
   if (!profile) throw new Refused(404,'That employee no longer exists.')
-  const {error} = await admin.auth.admin.updateUserById(id,{password})
+  const {error} = await admin.auth.admin.updateUserById(id,
+    id===actor ? {password} : {password,user_metadata:{must_change_password:true}}) // they choose their own at the next sign-in
   if (error) throw new Refused(400,error.message)
   return {id,full_name:profile.full_name}
 }
@@ -126,7 +127,7 @@ export function createHandler(admin: any) {
       if (!body || typeof body!=='object') throw new Refused(400,'The request was not valid.')
       let result
       if (body.action==='create') result = await createEmployee(admin,body)
-      else if (body.action==='reset_password') result = await resetPassword(admin,body)
+      else if (body.action==='reset_password') result = await resetPassword(admin,body,actor)
       else if (body.action==='delete') result = await deleteEmployee(admin,body,actor)
       else throw new Refused(400,'Unknown action.')
       console.log(JSON.stringify({action:body.action,actor,target:result.id})) // kept in the function logs; never includes passwords
